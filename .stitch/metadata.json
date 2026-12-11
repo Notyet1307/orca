@@ -1,0 +1,22 @@
+{
+  "projectId": "2487192879570284177",
+  "projectUrl": "https://stitch.withgoogle.com/projects/2487192879570284177",
+  "title": "Orca Studio — AMP-Inspired Native macOS Light",
+  "activeDesignSystem": "assets/f49a52a6dcaf4a47941d47a175b5ec1f",
+  "screens": [
+    {
+      "slug": "03-amp-bot-space",
+      "screenId": "75396aa1a14d48119f12c7e481c522de",
+      "title": "Orca Studio (AMP Style) — Bot Space, Inline Chips & Soul/Memory Inspector",
+      "htmlFile": "screens/03-amp-bot-space.html",
+      "pngFile": "screens/03-amp-bot-space.png"
+    },
+    {
+      "slug": "04-amp-project-thread",
+      "screenId": "33478e82c36c4568b04ec5412867a85e",
+      "title": "Orca Studio (AMP Style) — Project Thread with Changes / Files / Terminal",
+      "htmlFile": "screens/04-amp-project-thread.html",
+      "pngFile": "screens/04-amp-project-thread.png"
+    }
+  ]
+}
