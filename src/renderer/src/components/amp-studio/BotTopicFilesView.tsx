@@ -199,7 +199,7 @@ export function BotTopicQuickLinks({
   onSelectTopic: (name: string) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const queried = useBotMemoryTopics(home)
+  const queried = useBotMemoryTopics(home, 0, listingProp === undefined)
   const listing = listingProp === undefined ? queried : listingProp
   const names = listBotTopicFileNames(listing)
   if (names.length === 0) {
@@ -243,6 +243,7 @@ export function BotTopicFilesView({
   bot,
   home,
   listing,
+  loadingTopics = false,
   topicNames,
   activeTopic,
   beforeLeave: beforeLeaveProp,
@@ -253,6 +254,7 @@ export function BotTopicFilesView({
   bot: Bot
   home: BotHome
   listing: BotMemoryTopics | null
+  loadingTopics?: boolean
   topicNames: readonly string[]
   activeTopic: string | null
   beforeLeave?: () => Promise<boolean>
@@ -283,7 +285,7 @@ export function BotTopicFilesView({
     onCreatedTopic(fileName)
   }
 
-  if (listing === null) {
+  if (listing === null || loadingTopics) {
     return (
       <div className="flex min-h-24 items-center justify-center gap-2 text-xs text-muted-foreground">
         <Loader2 className="size-4 animate-spin" />

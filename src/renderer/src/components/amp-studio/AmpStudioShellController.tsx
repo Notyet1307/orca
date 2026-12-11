@@ -5,10 +5,9 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store'
-import { canonicalExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { findBotByWorkspace } from '../bots/bot-workspace'
 import {
+  matchesAmpMemoryFocusTarget,
   readLatestAmpMemoryFocusTarget,
   requestOpenAmpBotMemorySection
 } from './amp-memory-focus-intent'
@@ -182,22 +181,19 @@ export function AmpStudioShellController(): null {
         ) {
           return
         }
-        const activePhysical = physicalWorkspaceOf(state.activeWorktreeId)
-        const activeBot = readBots().find(
-          (bot) => folderWorkspaceKey(bot.folderWorkspaceId) === activePhysical
+        const activeBot = findBotByWorkspace(
+          readBots(),
+          state.activeWorktreeId,
+          state.activeWorkspaceExecutionHostId ?? undefined
         )
         if (!activeBot) {
           return
         }
         event.preventDefault()
         const latest = readLatestAmpMemoryFocusTarget()
-        const sameTarget =
-          latest &&
-          (!latest.botId || latest.botId === activeBot.id) &&
-          (!latest.botHostId ||
-            canonicalExecutionHostId(latest.botHostId) ===
-              canonicalExecutionHostId(activeBot.hostId))
-        const currentSection = sameTarget ? latest.section : undefined
+        const currentSection = matchesAmpMemoryFocusTarget(latest, activeBot.id, activeBot.hostId)
+          ? latest.section
+          : undefined
         if (state.rightSidebarOpen && state.rightSidebarTab === 'bot-memory') {
           requestOpenAmpBotMemorySection(nextMemorySection(currentSection ?? 'memory'), {
             botId: activeBot.id,

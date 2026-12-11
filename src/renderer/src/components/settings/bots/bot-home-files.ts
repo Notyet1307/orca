@@ -2,7 +2,10 @@
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
-import { writeRuntimeFile } from '@/runtime/files/mutations/runtime-file-mutation-client'
+import {
+  createRuntimePath,
+  writeRuntimeFile
+} from '@/runtime/files/mutations/runtime-file-mutation-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { DirEntry } from '../../../../../shared/file-listing/directory-entry'
 import type {
@@ -76,6 +79,10 @@ export async function writeBotHomeFile(
     saveListeners.forEach((listener) => listener({ home, relativePath, content }))
   }
   return result
+}
+
+export function createBotHomeFile(home: BotHome, relativePath: string): Promise<void> {
+  return createRuntimePath(homeContext(home), botHomePath(home, relativePath), 'file')
 }
 
 export function readBotHomeDir(home: BotHome, relativePath: string): Promise<DirEntry[]> {

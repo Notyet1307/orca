@@ -26,6 +26,19 @@ let latestTarget: AmpMemoryFocusTarget | null = null
 let nextRevision = 1
 const listeners = new Set<(target: AmpMemoryFocusTarget) => void>()
 
+export function matchesAmpMemoryFocusTarget(
+  target: AmpMemoryFocusTarget | null,
+  botId: string,
+  botHostId: ExecutionHostId | null | undefined
+): target is AmpMemoryFocusTarget {
+  return (
+    target !== null &&
+    (!target.botId || target.botId === botId) &&
+    (!target.botHostId ||
+      canonicalExecutionHostId(target.botHostId) === canonicalExecutionHostId(botHostId))
+  )
+}
+
 export function readLatestAmpMemoryFocusTarget(): AmpMemoryFocusTarget | null {
   return latestTarget
 }

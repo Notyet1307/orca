@@ -5,9 +5,13 @@ import { openBotSettings } from '@/components/bots/bot-settings-open'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { stubBots } from '@/component-fixtures/fixture-bots'
+import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { useAppStore } from '@/store'
+import type { Bot } from '../../../../shared/bot-types'
 import type { BotActivity } from '../../../../shared/bots/bot-activity-model'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { fixtureCos } from '../../component-fixtures/fixture-bot-panel'
 import {
@@ -15,10 +19,13 @@ import {
   requestOpenAmpBotMemorySection,
   resetAmpMemoryFocusTarget
 } from './amp-memory-focus-intent'
+import { AmpStudioShellController } from './AmpStudioShellController'
+import { createTopicFileOnHost } from './bot-topic-files-model'
 import { BotSoulMemoryForBot } from './BotSoulMemoryPanel'
 import { normalizeTopicFileName, resolveActiveTopicSelection } from './BotTopicFilesView'
+import { NativeChatInlineEntityCode } from './NativeChatInlineEntityChip'
 
-const bot = { ...fixtureCos, name: 'Architect' }
+const bot: Bot = { ...fixtureCos, name: 'Architect' }
 const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
 
 const EMPTY_ACTIVITY: BotActivity = {
@@ -31,8 +38,10 @@ const EMPTY_ACTIVITY: BotActivity = {
 }
 
 function setupBotHomeHarness(): {
+  folderPath: string
   files: Map<string, string>
   memoryEditCalls: unknown[]
+  readDirCalls: () => number
 } {
   const folderPath = `/Users/test/.orca/bots/${bot.folder}`
   const files = new Map<string, string>([
@@ -41,6 +50,7 @@ function setupBotHomeHarness(): {
     [`${folderPath}/memory/gateway-auth.md`, '# Gateway Auth\n\nUse E2EE v2 handshake.\n']
   ])
   const memoryEditCalls: unknown[] = []
+  let readDirCount = 0
 
   const existingApi: unknown = Reflect.get(window, 'api')
   const apiHost: Record<string, unknown> =
@@ -74,11 +84,23 @@ function setupBotHomeHarness(): {
       content: files.get(filePath) ?? '',
       isBinary: false
     }),
+    createFile: async ({ filePath }: { filePath: string }) => {
+      if (files.has(filePath)) {
+        throw Object.assign(
+          new Error(
+            `A file or folder named '${filePath.split('/').pop()}' already exists in this location`
+          ),
+          { code: 'EEXIST' }
+        )
+      }
+      files.set(filePath, '')
+    },
     writeFile: async ({ filePath, content }: { filePath: string; content: string }) => {
       files.set(filePath, content)
       return { ok: true }
     },
     readDir: async () => {
+      readDirCount += 1
       const prefix = `${folderPath}/memory/`
       return Array.from(files.keys())
         .filter((key) => key.startsWith(prefix))
@@ -108,12 +130,16 @@ function setupBotHomeHarness(): {
     ]
   })
 
-  return { files, memoryEditCalls }
+  return { folderPath, files, memoryEditCalls, readDirCalls: () => readDirCount }
 }
 
 afterEach(() => {
   cleanup()
   resetAmpMemoryFocusTarget()
+  setBotHostListing({
+    hosts: [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }],
+    updateNeeded: []
+  })
 })
 
 describe('BotSoulMemoryPanel invariants', () => {
@@ -208,5 +234,105 @@ describe('BotSoulMemoryPanel invariants', () => {
       '# Gateway Auth\n\nLocal unsaved draft.\n'
     )
     expect(readLatestAmpMemoryFocusTarget()?.section).toBe('topics')
+  })
+
+  it('refuses to overwrite existing empty or identical topic files on host create', async () => {
+    const { folderPath, files } = setupBotHomeHarness()
+    const home = { bot, folderPath }
+    files.set(`${folderPath}/memory/empty-topic.md`, '')
+    files.set(`${folderPath}/memory/same-heading.md`, '# same-heading\n\n')
+
+    expect(await createTopicFileOnHost(home, 'empty-topic.md')).toEqual({ status: 'exists' })
+    expect(files.get(`${folderPath}/memory/empty-topic.md`)).toBe('')
+
+    expect(await createTopicFileOnHost(home, 'same-heading.md')).toEqual({ status: 'exists' })
+    expect(await createTopicFileOnHost(home, 'brand-new.md')).toEqual({ status: 'created' })
+    expect(files.get(`${folderPath}/memory/brand-new.md`)).toBe('# brand-new\n\n')
+  })
+
+  it('refreshes stale topic directory and keeps requested new topic instead of falling back', async () => {
+    const { folderPath, files, readDirCalls } = setupBotHomeHarness()
+
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotSoulMemoryForBot bot={bot} />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+
+    await screen.findByText('gateway-auth.md')
+    expect(readDirCalls()).toBe(1)
+
+    files.set(`${folderPath}/memory/fresh-topic.md`, '# Fresh Topic\n\nCreated after mount.\n')
+    requestOpenAmpBotMemorySection('topics', {
+      botId: bot.id,
+      botHostId: bot.hostId,
+      topicFile: 'fresh-topic.md'
+    })
+
+    await waitFor(() => {
+      expect(screen.getByText('memory/fresh-topic.md')).toBeTruthy()
+    })
+    expect(readLatestAmpMemoryFocusTarget()?.topicFile).toBe('fresh-topic.md')
+  })
+
+  it('dispatches host-qualified bot identity when local and remote bots share a workspace id', () => {
+    setupBotHomeHarness()
+    const remoteHostId = 'runtime:paired-host' as const
+    const remoteBot = stampBotHost(remoteHostId, {
+      ...bot,
+      id: 'bot-remote',
+      name: 'Remote Architect'
+    })
+    setBotHostListing({
+      hosts: [
+        { hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' },
+        { hostId: remoteHostId, state: 'live' }
+      ],
+      updateNeeded: []
+    })
+    publishBots([bot], undefined, LOCAL_EXECUTION_HOST_ID)
+    publishBots([remoteBot], undefined, remoteHostId)
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeWorktreeId: worktreeId,
+      activeWorkspaceKey: worktreeId,
+      activeWorkspaceExecutionHostId: remoteHostId,
+      rightSidebarOpen: false,
+      rightSidebarTab: 'explorer'
+    })
+
+    render(
+      <>
+        <AmpStudioShellController />
+        <NativeChatInlineEntityCode>memory/gateway-auth.md</NativeChatInlineEntityCode>
+      </>
+    )
+
+    const isMac = getShortcutPlatform() === 'darwin'
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'l',
+        code: 'KeyL',
+        metaKey: isMac,
+        ctrlKey: !isMac,
+        shiftKey: true,
+        cancelable: true
+      })
+    )
+    expect(readLatestAmpMemoryFocusTarget()).toMatchObject({
+      botId: remoteBot.id,
+      botHostId: remoteBot.hostId,
+      section: 'memory'
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'memory/gateway-auth.md' }))
+    expect(readLatestAmpMemoryFocusTarget()).toMatchObject({
+      botId: remoteBot.id,
+      botHostId: remoteBot.hostId,
+      section: 'topics',
+      topicFile: 'gateway-auth.md'
+    })
   })
 })

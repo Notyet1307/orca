@@ -4,7 +4,6 @@ import { CommentMarkdownDocumentCode } from '@/components/comment-markdown/comme
 import { useAppStore } from '@/store'
 import { useRepos } from '@/store/repos/use-repository-catalog'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { useBotForWorkspace } from '../bots/bot-workspace'
 import { requestOpenAmpBotMemorySection } from './amp-memory-focus-intent'
 import { openRepoWorkspaceFromBotChat } from './navigation-origin'
@@ -84,11 +83,10 @@ export function NativeChatInlineEntityCode({
   className?: string
   children?: React.ReactNode
 }): React.JSX.Element {
-  const activeWorktreeId = useAppStore((s) =>
-    s.activeWorktreeId ? physicalWorkspaceOf(s.activeWorktreeId) : null
-  )
+  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
   const activeRepoId = useAppStore((s) => s.activeRepoId)
-  const bot = useBotForWorkspace(activeWorktreeId)
+  const bot = useBotForWorkspace(activeWorktreeId, activeHostId ?? undefined)
   const repos = useRepos()
   const reposByName = useMemo(() => buildRepoLookup(repos), [repos])
 

@@ -34,30 +34,54 @@ async function readTopics(home: BotHome): Promise<BotMemoryTopics> {
   }
 }
 
-/** The listing, read on the bot's host when shown; null until it lands, and when it can't be read. */
-export function useBotMemoryTopics(listedHome: BotHome, refreshKey = 0): BotMemoryTopics | null {
+/** Listing plus whether the latest requested read has settled on the bot's host. */
+export function useBotMemoryTopicsWithStatus(
+  listedHome: BotHome,
+  refreshKey = 0,
+  enabled = true
+): { topics: BotMemoryTopics | null; settled: boolean } {
   const home = useStableBotHome(listedHome)
   const key = botHomeKey(home)
-  const [read, setRead] = useState<{ key: string; topics: BotMemoryTopics | null }>(() => ({
+  const [read, setRead] = useState<{
+    key: string
+    refreshKey: number
+    topics: BotMemoryTopics | null
+  }>(() => ({
     key,
+    refreshKey: -1,
     topics: cache.get(key) ?? null
   }))
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     let live = true
     readTopics(home).then(
       (topics) => {
         cache.set(key, topics)
         if (live) {
-          setRead({ key, topics })
+          setRead({ key, refreshKey, topics })
         }
       },
-      () => live && setRead({ key, topics: null })
+      () => live && setRead({ key, refreshKey, topics: null })
     )
     return () => {
       live = false
     }
-  }, [home, key, refreshKey])
-  return read.key === key ? read.topics : (cache.get(key) ?? null)
+  }, [enabled, home, key, refreshKey])
+  return {
+    topics: read.key === key ? read.topics : (cache.get(key) ?? null),
+    settled: read.key === key && read.refreshKey === refreshKey
+  }
+}
+
+/** The listing, read on the bot's host when shown; null until it lands, and when it can't be read. */
+export function useBotMemoryTopics(
+  listedHome: BotHome,
+  refreshKey = 0,
+  enabled = true
+): BotMemoryTopics | null {
+  return useBotMemoryTopicsWithStatus(listedHome, refreshKey, enabled).topics
 }
 
 /** How many topic files; null until read or when the read fails. */
