@@ -120,10 +120,18 @@ function BotSoulMemoryTabs({
     name: string
     refreshKey: number
   } | null>(null)
-  const { topics: topicsListing, settled: topicsSettled } = useBotMemoryTopicsWithStatus(
-    home,
-    topicsRefreshTick
-  )
+  const {
+    topics: topicsListing,
+    settled: topicsSettled,
+    readError: topicsReadError
+  } = useBotMemoryTopicsWithStatus(home, topicsRefreshTick)
+  const prevOfflineRef = useRef(offline)
+  useEffect(() => {
+    if (prevOfflineRef.current && !offline) {
+      setTopicsRefreshTick((n) => n + 1)
+    }
+    prevOfflineRef.current = offline
+  }, [offline])
   const optimisticCreated =
     pendingCreated && !(topicsSettled && pendingCreated.refreshKey <= topicsRefreshTick)
       ? pendingCreated.name
@@ -333,6 +341,7 @@ function BotSoulMemoryTabs({
                 bot={bot}
                 home={home}
                 listing={topicsListing}
+                readError={topicsReadError}
                 loadingTopics={
                   requestedTopicPendingRefresh || (!topicsSettled && topicNames.length === 0)
                 }

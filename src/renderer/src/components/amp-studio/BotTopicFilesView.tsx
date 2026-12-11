@@ -1,7 +1,6 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useState } from 'react'
 import { FileText, History, Loader2, Plus, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -14,8 +13,8 @@ import { BotSoulEditor } from '../settings/bots/BotSoulEditor'
 import { useBotHomeFile } from '../settings/bots/use-bot-home-file'
 import { type BotMemoryTopics, useBotMemoryTopics } from '../settings/bots/use-bot-memory-topics'
 import { useBotHostLabel } from '../bots/use-bot-host-label'
+import { BotNewTopicFileForm } from './BotNewTopicFileForm'
 import {
-  createTopicFileOnHost,
   listBotTopicFileNames,
   normalizeTopicFileName,
   resolveActiveTopicSelection,
@@ -24,113 +23,45 @@ import {
 
 export { listBotTopicFileNames, normalizeTopicFileName, resolveActiveTopicSelection }
 
-function NewTopicFileForm({
-  home,
-  existingNames,
-  beforeLeave,
-  onCreated,
-  onCancel
+function TopicReadError({
+  file,
+  readError,
+  offline,
+  host,
+  onRetry
 }: {
-  home: BotHome
-  existingNames: readonly string[]
-  beforeLeave: () => Promise<boolean>
-  onCreated: (fileName: string) => void
-  onCancel: () => void
+  file: string
+  readError: string
+  offline: boolean
+  host: string | null
+  onRetry: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [draftName, setDraftName] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const inputRef = useRef<HTMLInputElement | null>(null)
-
-  useEffect(() => {
-    inputRef.current?.focus()
-  }, [])
-
-  const handleSubmit = async (event: React.FormEvent): Promise<void> => {
-    event.preventDefault()
-    if (submitting) {
-      return
-    }
-    const fileName = normalizeTopicFileName(draftName)
-    if (!fileName) {
-      setError(
-        t(
-          'ampStudio.memory.invalidTopicName',
-          'Use letters, numbers, dots, hyphens, or underscores without paths.'
-        )
-      )
-      return
-    }
-    if (existingNames.some((name) => name.toLowerCase() === fileName.toLowerCase())) {
-      setError(
-        t('ampStudio.memory.topicAlreadyExists', '{{file}} already exists.', { file: fileName })
-      )
-      return
-    }
-    if (!(await beforeLeave())) {
-      return
-    }
-    setSubmitting(true)
-    setError(null)
-    const outcome = await createTopicFileOnHost(home, fileName)
-    setSubmitting(false)
-    if (outcome.status === 'created') {
-      onCreated(fileName)
-      return
-    }
-    if (outcome.status === 'exists') {
-      setError(
-        t('ampStudio.memory.topicAlreadyExists', '{{file}} already exists.', { file: fileName })
-      )
-      return
-    }
-    setError(
-      outcome.message ?? t('ampStudio.memory.createTopicFailed', "Couldn't create topic file.")
+  if (offline && host) {
+    return (
+      <div className="flex flex-col gap-2 px-1 py-3 text-xs text-muted-foreground">
+        <p>
+          {t('bots.settingsView.unreadOffline', '{{file}} opens once {{host}} is back.', {
+            file,
+            host
+          })}
+        </p>
+        <div>
+          <Button type="button" variant="ghost" size="xs" onClick={onRetry}>
+            <RefreshCw className="size-3.5" />
+            {t('settings.bots.retry', 'Retry')}
+          </Button>
+        </div>
+      </div>
     )
   }
-
   return (
-    <form
-      onSubmit={(event) => void handleSubmit(event)}
-      className="flex flex-col gap-1.5 rounded-md border border-border/70 p-2"
-    >
-      <div className="flex items-center gap-1.5">
-        <Input
-          ref={inputRef}
-          variant="code"
-          density="compact"
-          value={draftName}
-          disabled={submitting}
-          aria-label={t('ampStudio.memory.newTopicLabel', 'New topic file name')}
-          aria-invalid={error !== null}
-          placeholder={t('ampStudio.memory.newTopicPlaceholder', 'topic-name.md')}
-          onChange={(event) => {
-            setDraftName(event.target.value)
-            if (error) {
-              setError(null)
-            }
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
-              event.stopPropagation()
-              onCancel()
-            }
-          }}
-        />
-        <Button type="submit" variant="secondary" size="xs" disabled={submitting}>
-          {t('ampStudio.memory.createTopic', 'Create')}
-        </Button>
-        <Button type="button" variant="ghost" size="xs" disabled={submitting} onClick={onCancel}>
-          {t('common.cancel', 'Cancel')}
-        </Button>
-      </div>
-      {error ? (
-        <p role="alert" className="text-2xs text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </form>
+    <div role="alert" className="flex items-center gap-2 px-1 py-3 text-xs text-destructive">
+      <span>{readError}</span>
+      <Button type="button" variant="ghost" size="xs" onClick={onRetry}>
+        {t('settings.bots.retry', 'Retry')}
+      </Button>
+    </div>
   )
 }
 
@@ -161,24 +92,15 @@ function TopicDocumentEditor({
       />
     )
   }
-  if (file.readError && offline && host) {
-    return (
-      <p className="px-1 text-xs text-muted-foreground">
-        {t('bots.settingsView.unreadOffline', '{{file}} opens once {{host}} is back.', {
-          file: relativePath,
-          host
-        })}
-      </p>
-    )
-  }
   if (file.readError) {
     return (
-      <div role="alert" className="flex items-center gap-2 text-xs text-destructive">
-        {file.readError}
-        <Button variant="ghost" size="xs" onClick={() => void file.refresh()}>
-          {t('settings.bots.retry', 'Retry')}
-        </Button>
-      </div>
+      <TopicReadError
+        file={relativePath}
+        readError={file.readError}
+        offline={offline}
+        host={host}
+        onRetry={() => void file.refresh()}
+      />
     )
   }
   return (
@@ -243,6 +165,7 @@ export function BotTopicFilesView({
   bot,
   home,
   listing,
+  readError = null,
   loadingTopics = false,
   topicNames,
   activeTopic,
@@ -254,6 +177,7 @@ export function BotTopicFilesView({
   bot: Bot
   home: BotHome
   listing: BotMemoryTopics | null
+  readError?: string | null
   loadingTopics?: boolean
   topicNames: readonly string[]
   activeTopic: string | null
@@ -265,6 +189,7 @@ export function BotTopicFilesView({
   const t = useTranslate()
   const guards = useContext(BotSettingsLeaveGuardContext)
   const offline = useBotHostOffline(home.bot.hostId)
+  const host = useBotHostLabel(home.bot.hostId)
   const [creating, setCreating] = useState(false)
   const names = topicNames
 
@@ -283,6 +208,18 @@ export function BotTopicFilesView({
   const handleCreated = (fileName: string): void => {
     setCreating(false)
     onCreatedTopic(fileName)
+  }
+
+  if (readError) {
+    return (
+      <TopicReadError
+        file="memory/"
+        readError={readError}
+        offline={offline}
+        host={host}
+        onRetry={onRefreshTopics}
+      />
+    )
   }
 
   if (listing === null || loadingTopics) {
@@ -304,7 +241,7 @@ export function BotTopicFilesView({
           )}
         </p>
         {creating ? (
-          <NewTopicFileForm
+          <BotNewTopicFileForm
             home={home}
             existingNames={names}
             beforeLeave={beforeLeave}
@@ -367,7 +304,7 @@ export function BotTopicFilesView({
       </div>
 
       {creating ? (
-        <NewTopicFileForm
+        <BotNewTopicFileForm
           home={home}
           existingNames={names}
           beforeLeave={beforeLeave}

@@ -37,7 +37,10 @@ const EMPTY_ACTIVITY: BotActivity = {
   upNext: { state: { running: false, seenAt: 0, lastLookedAt: 1 }, items: [] }
 }
 
-function setupBotHomeHarness(options?: { failReadPaths?: ReadonlySet<string> }): {
+function setupBotHomeHarness(options?: {
+  failReadPaths?: ReadonlySet<string>
+  failReadDir?: () => boolean
+}): {
   folderPath: string
   files: Map<string, string>
   memoryEditCalls: unknown[]
@@ -106,6 +109,9 @@ function setupBotHomeHarness(options?: { failReadPaths?: ReadonlySet<string> }):
     },
     readDir: async () => {
       readDirCount += 1
+      if (options?.failReadDir?.()) {
+        throw new Error('Directory unreachable')
+      }
       const prefix = `${folderPath}/memory/`
       return Array.from(files.keys())
         .filter((key) => key.startsWith(prefix))
@@ -413,5 +419,41 @@ describe('BotSoulMemoryPanel invariants', () => {
     } finally {
       setWidth(originalWidth)
     }
+  })
+
+  it('shows a retryable error instead of an endless spinner when topic directory read fails', async () => {
+    let shouldFail = true
+    setupBotHomeHarness({ failReadDir: () => shouldFail })
+    const failedBot: Bot = { ...bot, folder: 'cos-dir-fail', folderWorkspaceId: 'fw-dir-fail' }
+    useAppStore.setState({
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: failedBot.folderWorkspaceId,
+          projectGroupId: 'bots',
+          name: failedBot.name,
+          folderPath: `/Users/test/.orca/bots/${failedBot.folder}`
+        })
+      ]
+    })
+
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotSoulMemoryForBot bot={failedBot} defaultSection="topics" />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('Directory unreachable')
+    })
+    expect(screen.queryByText(/Loading topic files/)).toBeNull()
+
+    shouldFail = false
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
   })
 })

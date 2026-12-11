@@ -34,22 +34,24 @@ async function readTopics(home: BotHome): Promise<BotMemoryTopics> {
   }
 }
 
-/** Listing plus whether the latest requested read has settled on the bot's host. */
+/** Listing plus whether the latest requested read has settled or failed on the bot's host. */
 export function useBotMemoryTopicsWithStatus(
   listedHome: BotHome,
   refreshKey = 0,
   enabled = true
-): { topics: BotMemoryTopics | null; settled: boolean } {
+): { topics: BotMemoryTopics | null; settled: boolean; readError: string | null } {
   const home = useStableBotHome(listedHome)
   const key = botHomeKey(home)
   const [read, setRead] = useState<{
     key: string
     refreshKey: number
     topics: BotMemoryTopics | null
+    readError: string | null
   }>(() => ({
     key,
     refreshKey: -1,
-    topics: cache.get(key) ?? null
+    topics: cache.get(key) ?? null,
+    readError: null
   }))
   useEffect(() => {
     if (!enabled) {
@@ -60,18 +62,29 @@ export function useBotMemoryTopicsWithStatus(
       (topics) => {
         cache.set(key, topics)
         if (live) {
-          setRead({ key, refreshKey, topics })
+          setRead({ key, refreshKey, topics, readError: null })
         }
       },
-      () => live && setRead({ key, refreshKey, topics: null })
+      (error: unknown) => {
+        if (live) {
+          const message =
+            error instanceof Error && error.message.trim()
+              ? error.message
+              : String(error || 'Failed to read topic files')
+          setRead({ key, refreshKey, topics: null, readError: message })
+        }
+      }
     )
     return () => {
       live = false
     }
   }, [enabled, home, key, refreshKey])
+  const sameKey = read.key === key
+  const settled = sameKey && read.refreshKey === refreshKey
   return {
-    topics: read.key === key ? read.topics : (cache.get(key) ?? null),
-    settled: read.key === key && read.refreshKey === refreshKey
+    topics: sameKey ? read.topics : (cache.get(key) ?? null),
+    settled,
+    readError: settled ? read.readError : null
   }
 }
 
