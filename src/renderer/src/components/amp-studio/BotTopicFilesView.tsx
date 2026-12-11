@@ -376,7 +376,12 @@ export function BotTopicFilesView({
         />
       ) : null}
 
-      <TopicDocumentEditor bot={bot} home={home} topicName={activeTopic} />
+      <TopicDocumentEditor
+        key={`${home.bot.hostId}\u0000${home.folderPath}\u0000${activeTopic}`}
+        bot={bot}
+        home={home}
+        topicName={activeTopic}
+      />
     </div>
   )
 }

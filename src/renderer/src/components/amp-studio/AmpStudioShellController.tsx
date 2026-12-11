@@ -39,37 +39,20 @@ function setupAmpResponsiveSidebarObserver(): () => void {
   ) {
     return () => {}
   }
-  let prevWidth = window.innerWidth
+  let lastAppliedWidth = window.innerWidth
   let latches: AmpResponsiveLatches = {
     autoCollapsedLeft: false,
     autoCollapsedRight: false
   }
   let applyingResponsiveChange = false
 
-  const unsubscribeStore = useAppStore.subscribe((state, prev) => {
-    if (applyingResponsiveChange) {
-      return
-    }
-    if (state.sidebarOpen !== prev.sidebarOpen) {
-      latches = { ...latches, autoCollapsedLeft: false }
-    }
-    if (state.rightSidebarOpen !== prev.rightSidebarOpen) {
-      latches = { ...latches, autoCollapsedRight: false }
-    }
-  })
-
-  const onResize = (): void => {
+  const reconcileWidth = (state: ReturnType<typeof useAppStore.getState>): void => {
     const nextWidth = window.innerWidth
-    if (!Number.isFinite(nextWidth) || nextWidth === prevWidth) {
-      return
-    }
-    const state = useAppStore.getState()
-    if (state.activeView !== 'terminal') {
-      prevWidth = nextWidth
+    if (!Number.isFinite(nextWidth) || nextWidth === lastAppliedWidth) {
       return
     }
     const step = computeAmpResponsiveSidebarCollapse(
-      prevWidth,
+      lastAppliedWidth,
       nextWidth,
       {
         sidebarOpen: state.sidebarOpen,
@@ -77,7 +60,7 @@ function setupAmpResponsiveSidebarObserver(): () => void {
       },
       latches
     )
-    prevWidth = nextWidth
+    lastAppliedWidth = nextWidth
     latches = step.latches
 
     if (step.nextSidebarOpen !== undefined || step.nextRightSidebarOpen !== undefined) {
@@ -93,6 +76,29 @@ function setupAmpResponsiveSidebarObserver(): () => void {
         applyingResponsiveChange = false
       }
     }
+  }
+
+  const unsubscribeStore = useAppStore.subscribe((state, prev) => {
+    if (applyingResponsiveChange) {
+      return
+    }
+    if (state.sidebarOpen !== prev.sidebarOpen) {
+      latches = { ...latches, autoCollapsedLeft: false }
+    }
+    if (state.rightSidebarOpen !== prev.rightSidebarOpen) {
+      latches = { ...latches, autoCollapsedRight: false }
+    }
+    if (state.activeView === 'terminal' && prev.activeView !== 'terminal') {
+      reconcileWidth(state)
+    }
+  })
+
+  const onResize = (): void => {
+    const state = useAppStore.getState()
+    if (state.activeView !== 'terminal') {
+      return
+    }
+    reconcileWidth(state)
   }
 
   window.addEventListener('resize', onResize)

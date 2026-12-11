@@ -37,7 +37,7 @@ const EMPTY_ACTIVITY: BotActivity = {
   upNext: { state: { running: false, seenAt: 0, lastLookedAt: 1 }, items: [] }
 }
 
-function setupBotHomeHarness(): {
+function setupBotHomeHarness(options?: { failReadPaths?: ReadonlySet<string> }): {
   folderPath: string
   files: Map<string, string>
   memoryEditCalls: unknown[]
@@ -80,10 +80,15 @@ function setupBotHomeHarness(): {
     }
   })
   Reflect.set(window.api, 'fs', {
-    readFile: async ({ filePath }: { filePath: string }) => ({
-      content: files.get(filePath) ?? '',
-      isBinary: false
-    }),
+    readFile: async ({ filePath }: { filePath: string }) => {
+      if (options?.failReadPaths?.has(filePath)) {
+        throw new Error('Host unreachable')
+      }
+      return {
+        content: files.get(filePath) ?? '',
+        isBinary: false
+      }
+    },
     createFile: async ({ filePath }: { filePath: string }) => {
       if (files.has(filePath)) {
         throw Object.assign(
@@ -334,5 +339,79 @@ describe('BotSoulMemoryPanel invariants', () => {
       section: 'topics',
       topicFile: 'gateway-auth.md'
     })
+  })
+
+  it('isolates topic editor read state across topic switches instead of leaking prior topic text on failure', async () => {
+    const failedTopicPath = `/Users/test/.orca/bots/${bot.folder}/memory/broken-topic.md`
+    const { files } = setupBotHomeHarness({ failReadPaths: new Set([failedTopicPath]) })
+    files.set(failedTopicPath, '# Broken Topic\n')
+    requestOpenAmpBotMemorySection('topics', {
+      botId: bot.id,
+      botHostId: bot.hostId,
+      topicFile: 'gateway-auth.md'
+    })
+
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotSoulMemoryForBot bot={bot} />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+
+    await screen.findByText(/Use E2EE v2 handshake\./)
+
+    fireEvent.click(screen.getByRole('button', { name: 'broken-topic.md' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('Host unreachable')
+    })
+    expect(screen.queryByText(/Use E2EE v2 handshake\./)).toBeNull()
+  })
+
+  it('restores resize-collapsed sidebars after widening in settings while preserving manual closes', () => {
+    setupBotHomeHarness()
+    const originalWidth = window.innerWidth
+    const setWidth = (width: number): void => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+    }
+    try {
+      setWidth(1400)
+      useAppStore.setState({
+        activeView: 'terminal',
+        sidebarOpen: true,
+        rightSidebarOpen: true
+      })
+
+      render(<AmpStudioShellController />)
+
+      setWidth(700)
+      window.dispatchEvent(new Event('resize'))
+      expect(useAppStore.getState().sidebarOpen).toBe(false)
+      expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+
+      useAppStore.setState({ activeView: 'settings' })
+      setWidth(1400)
+      window.dispatchEvent(new Event('resize'))
+      expect(useAppStore.getState().sidebarOpen).toBe(false)
+      expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+
+      useAppStore.setState({ activeView: 'terminal' })
+      expect(useAppStore.getState().sidebarOpen).toBe(true)
+      expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+
+      setWidth(700)
+      window.dispatchEvent(new Event('resize'))
+      useAppStore.getState().setSidebarOpen(true)
+      useAppStore.getState().setSidebarOpen(false)
+      useAppStore.setState({ activeView: 'settings' })
+      setWidth(1400)
+      window.dispatchEvent(new Event('resize'))
+      useAppStore.setState({ activeView: 'terminal' })
+      expect(useAppStore.getState().sidebarOpen).toBe(false)
+      expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+    } finally {
+      setWidth(originalWidth)
+    }
   })
 })
