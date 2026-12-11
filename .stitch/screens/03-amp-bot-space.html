@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Amp — 架构与规划师 · 网关鉴权</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "composer-fill": "#F4F4F2",
+            "surface-container-lowest": "#ffffff",
+            "inverse-primary": "#97cbff",
+            "primary": "#00639b",
+            "diff-added": "#247A4D",
+            "secondary-fixed-dim": "#ffb784",
+            "on-primary-container": "#00060e",
+            "orb-amber": "#C86D1F",
+            "faint-text": "#8F938D",
+            "tertiary": "#835500",
+            "muted-text": "#686C66",
+            "tertiary-container": "#a46b00",
+            "on-background": "#191c20",
+            "background": "#f7f9ff",
+            "inverse-surface": "#2d3135",
+            "diff-deleted": "#C43B31",
+            "on-error": "#ffffff",
+            "tertiary-fixed": "#ffddb4",
+            "orb-blue": "#2B7CB8",
+            "on-primary-fixed": "#001d33",
+            "secondary-container": "#fe9747",
+            "error-container": "#ffdad6",
+            "on-surface-variant": "#404750",
+            "orb-violet": "#6D55B5",
+            "canvas-sheet": "#FAFAF8",
+            "on-tertiary-fixed": "#291800",
+            "surface": "#f7f9ff",
+            "on-error-container": "#93000a",
+            "on-surface": "#191c20",
+            "hairline-border": "#D8DBD5",
+            "surface-dim": "#d8dadf",
+            "on-tertiary": "#ffffff",
+            "shell-frame": "#EAECE7",
+            "inline-chip": "#EFEFECE6",
+            "foreground-ink": "#0B0D0B",
+            "on-secondary": "#ffffff",
+            "outline": "#717881",
+            "secondary-fixed": "#ffdcc6",
+            "surface-container-highest": "#e0e2e8",
+            "surface-tint": "#00639b",
+            "tertiary-fixed-dim": "#ffb955",
+            "on-secondary-container": "#6c3400",
+            "on-tertiary-fixed-variant": "#633f00",
+            "on-primary-fixed-variant": "#004a76",
+            "surface-subtle": "#F2F3F0",
+            "on-tertiary-container": "#0a0400",
+            "error": "#ba1a1a",
+            "on-primary": "#ffffff",
+            "composer-send": "#6E716B",
+            "outline-variant": "#c0c7d1",
+            "surface-container-low": "#f2f3f9",
+            "primary-fixed": "#cee5ff",
+            "on-secondary-fixed": "#301400",
+            "secondary": "#954a00",
+            "primary-container": "#2b7cb8",
+            "inverse-on-surface": "#eff1f6",
+            "user-bubble": "#EAEEE8",
+            "on-secondary-fixed-variant": "#713700",
+            "surface-variant": "#e0e2e8",
+            "surface-container": "#eceef3",
+            "active-row": "#DDE0DA",
+            "surface-bright": "#f7f9ff",
+            "diff-modified": "#B8741A",
+            "primary-fixed-dim": "#97cbff",
+            "surface-container-high": "#e6e8ed"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "rail": "44px",
+            "gutter": "1rem",
+            "margin": "1.5rem",
+            "sidebar": "224px",
+            "space-sm": "0.5rem",
+            "space-xs": "0.25rem",
+            "space-xl": "2rem",
+            "space-md": "1rem",
+            "space-lg": "1.5rem",
+            "inspector": "320px"
+          },
+          "fontFamily": {
+            "ui-chrome": [
+              "-apple-system", "BlinkMacSystemFont", "Geist", "PingFang SC", "sans-serif"
+            ],
+            "code-mono": [
+              "Berkeley Mono", "Geist Mono", "SF Mono", "monospace"
+            ],
+            "body-prose": [
+              "-apple-system", "BlinkMacSystemFont", "Geist", "PingFang SC", "sans-serif"
+            ],
+            "page-title": [
+              "-apple-system", "BlinkMacSystemFont", "Geist", "PingFang SC", "sans-serif"
+            ]
+          },
+          "fontSize": {
+            "ui-chrome": [
+              "13px",
+              {
+                "lineHeight": "1.4",
+                "fontWeight": "500"
+              }
+            ],
+            "code-mono": [
+              "12.5px",
+              {
+                "lineHeight": "1.55",
+                "fontWeight": "400"
+              }
+            ],
+            "body-prose": [
+              "14px",
+              {
+                "lineHeight": "1.62",
+                "fontWeight": "400"
+              }
+            ],
+            "page-title": [
+              "18px",
+              {
+                "lineHeight": "24px",
+                "letterSpacing": "-0.015em",
+                "fontWeight": "600"
+              }
+            ]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 350, 'GRAD' 0, 'opsz' 20;
+      vertical-align: middle;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(104, 108, 102, 0.22);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(104, 108, 102, 0.38);
+    }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden bg-shell-frame text-foreground-ink font-ui-chrome text-ui-chrome flex flex-col select-none antialiased">
+<!-- Top Window Chrome & Fused Folder-Tab Bar (38px) -->
+<header class="h-[38px] w-full bg-shell-frame flex items-end shrink-0 z-20">
+<!-- Top-Left Controls (268px matching Rail + Sidebar) -->
+<div class="w-[268px] h-full flex items-center justify-between px-3 shrink-0">
+<div class="flex items-center gap-2">
+<!-- macOS Traffic Lights -->
+<div class="flex items-center gap-1.5 mr-2">
+<span class="w-3 h-3 rounded-full bg-diff-deleted/85 border border-diff-deleted/30 inline-block"></span>
+<span class="w-3 h-3 rounded-full bg-diff-modified/85 border border-diff-modified/30 inline-block"></span>
+<span class="w-3 h-3 rounded-full bg-diff-added/85 border border-diff-added/30 inline-block"></span>
+</div>
+<!-- Sidebar Toggle & History Arrows -->
+<button class="p-1 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors" title="Toggle Sidebar">
+<span class="material-symbols-outlined text-[17px]">dock_to_left</span>
+</button>
+<div class="flex items-center">
+<button class="p-0.5 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors">
+<span class="material-symbols-outlined text-[16px]">arrow_back</span>
+</button>
+<button class="p-0.5 rounded-lg text-faint-text cursor-default">
+<span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</button>
+</div>
+</div>
+<!-- @ Mention, Search, and 26px Dark Circular Compose Button -->
+<div class="flex items-center gap-1">
+<button class="p-1 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors" title="Mentions">
+<span class="material-symbols-outlined text-[16px]">alternate_email</span>
+</button>
+<button class="p-1 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors" title="Search">
+<span class="material-symbols-outlined text-[16px]">search</span>
+</button>
+<button class="w-[26px] h-[26px] rounded-full bg-foreground-ink text-canvas-sheet flex items-center justify-center ml-0.5 hover:opacity-90 active:scale-95 transition-all" id="new-thread-btn" title="New Thread">
+<span class="material-symbols-outlined text-[14px]">edit_square</span>
+</button>
+</div>
+</div>
+<!-- Center Folder-Tab Strip + Far-Right Ghost Actions -->
+<div class="flex-1 h-full flex items-end justify-between pr-3 min-w-0">
+<!-- Folder Tabs -->
+<div class="flex items-end gap-1 h-full pt-1.5">
+<!-- Active Fused Tab -->
+<div class="relative flex items-center gap-2 bg-canvas-sheet text-foreground-ink px-3.5 h-[32px] rounded-t-xl border-t border-x border-hairline-border/70 z-10 -mb-[1px]">
+<span class="w-2 h-2 rounded-full bg-orb-blue shrink-0"></span>
+<span class="font-ui-chrome text-ui-chrome truncate">架构与规划师 · 网关鉴权</span>
+<button class="text-muted-text hover:text-foreground-ink rounded p-0.5 transition-colors">
+<span class="material-symbols-outlined text-[15px]">more_horiz</span>
+</button>
+</div>
+<!-- Inactive Tab -->
+<button class="flex items-center gap-1.5 text-muted-text hover:text-foreground-ink hover:bg-active-row/60 px-3 h-[30px] rounded-t-xl transition-colors">
+<span class="w-1.5 h-1.5 rounded-full bg-faint-text/70"></span>
+<span class="font-ui-chrome text-ui-chrome truncate">主线会话 (Home)</span>
+</button>
+<!-- Quiet + Button -->
+<button class="w-7 h-7 flex items-center justify-center text-muted-text hover:text-foreground-ink hover:bg-active-row/60 rounded-lg mb-0.5 transition-colors" title="Fork new branch tab">
+<span class="material-symbols-outlined text-[16px]">add</span>
+</button>
+</div>
+<!-- Far-Right Ghost Icon-Buttons -->
+<div class="flex items-center gap-1 pb-1">
+<button class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors font-ui-chrome text-ui-chrome">
+<span class="w-1.5 h-1.5 rounded-full bg-diff-added"></span>
+<span>Mac mini</span>
+</button>
+<button class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors font-ui-chrome text-ui-chrome">
+<span class="material-symbols-outlined text-[15px]">psychology</span>
+<span>沉淀记忆</span>
+</button>
+<button class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-active-row text-foreground-ink font-ui-chrome text-ui-chrome transition-colors">
+<span class="material-symbols-outlined text-[15px]">dock_to_right</span>
+<span>Views</span>
+</button>
+<button class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors font-ui-chrome text-ui-chrome">
+<span>原版</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main 3-Column Workspace -->
+<div class="flex-1 flex min-h-0 overflow-hidden">
+<!-- 1. Outer Unified Left Shell (44px Rail + 224px Sidebar, NO vertical divider) -->
+<aside class="w-[268px] h-full bg-shell-frame flex shrink-0">
+<!-- 44px Icon Rail -->
+<nav class="w-rail h-full flex flex-col items-center justify-between py-2.5 shrink-0">
+<div class="flex flex-col items-center gap-1.5">
+<!-- Chats (Active inside subtle tonal rounded square #DDE0DA) -->
+<button class="w-8 h-8 rounded-lg bg-active-row text-foreground-ink flex items-center justify-center transition-colors" title="Threads">
+<span class="material-symbols-outlined text-[18px]">forum</span>
+</button>
+<!-- Bot mascot eyes -->
+<button class="w-8 h-8 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink flex items-center justify-center transition-colors" title="Bots">
+<span class="material-symbols-outlined text-[18px]">smart_toy</span>
+</button>
+<!-- Memory docs -->
+<button class="w-8 h-8 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink flex items-center justify-center transition-colors" title="Memory">
+<span class="material-symbols-outlined text-[18px]">description</span>
+</button>
+<!-- Project folders -->
+<button class="w-8 h-8 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink flex items-center justify-center transition-colors" title="Projects">
+<span class="material-symbols-outlined text-[18px]">folder_open</span>
+</button>
+<!-- Remote host cube -->
+<button class="w-8 h-8 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink flex items-center justify-center transition-colors" title="Remote Host">
+<span class="material-symbols-outlined text-[18px]">deployed_code</span>
+</button>
+<!-- Three-dots more -->
+<button class="w-8 h-8 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink flex items-center justify-center transition-colors" title="More">
+<span class="material-symbols-outlined text-[18px]">more_horiz</span>
+</button>
+</div>
+<!-- Bottom-Left Circular User Avatar -->
+<button class="w-7 h-7 rounded-full overflow-hidden border border-hairline-border hover:opacity-90 transition-opacity" title="Mac mini Remote Node">
+<img class="w-full h-full object-cover" data-alt="A minimalist, soft-lit portrait avatar of a modern software architect in a serene Nordic studio, wearing a charcoal crewneck sweater against a warm sage-stone background, subtle natural daylight, clean editorial aesthetic matching light-mode porcelain and sage tones." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB5EP-cVX2Zi1v_DjZ6QzsBvu2VHNROUnFU-1RzdBPMPlFD-f8NDpEK9w6OUW3me4mXTnr1bbYYq_7D2gUrZTRR4BA815xrxVnr3iSbecKrNjsAQZ1QIjxU6XEUS4uNAr710oxi1GknLBWKbAeL0lOeR7QeTwCWJUlOqf-ID9pLku6U4BdGMeqp0BFZUhLTYZmqjgMU_zS2Z40F5_hWgbXrmb3TMI5s2sWonZBbkX__aPjfiBZn1hh3KQ1CqKZ0UQ"/>
+</button>
+</nav>
+<!-- 224px Sidebar -->
+<div class="w-sidebar h-full flex flex-col justify-between py-2.5 pr-2.5 pl-1 overflow-y-auto">
+<div class="space-y-4">
+<!-- 0 Need You -->
+<div class="px-2">
+<div class="flex items-center gap-2 text-muted-text font-ui-chrome text-[12.5px]">
+<span>0 Need You</span>
+</div>
+</div>
+<!-- Bots -->
+<div class="space-y-1">
+<div class="flex items-center gap-2 px-2 py-0.5 text-muted-text text-[12.5px]">
+<span class="shrink-0">Bots</span>
+<span class="flex-1 h-[1px] bg-hairline-border"></span>
+<button class="text-muted-text hover:text-foreground-ink transition-colors">
+<span class="material-symbols-outlined text-[14px]">add</span>
+</button>
+</div>
+<!-- Row 1 (Selected with #DDE0DA) -->
+<button class="sidebar-bot-row w-full flex items-center justify-between px-2 py-1.5 rounded-lg bg-active-row text-foreground-ink transition-colors text-left">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-2.5 h-2.5 rounded-full bg-orb-blue shrink-0"></span>
+<span class="truncate font-ui-chrome text-ui-chrome">架构与规划师</span>
+</div>
+<span class="text-faint-text text-[11.5px] shrink-0 ml-1">2m</span>
+</button>
+<!-- Row 2 -->
+<button class="sidebar-bot-row w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-muted-text hover:bg-active-row/70 hover:text-foreground-ink transition-colors text-left">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-2.5 h-2.5 rounded-full bg-orb-amber shrink-0"></span>
+<span class="truncate font-ui-chrome text-ui-chrome">产品需求顾问</span>
+</div>
+<span class="text-faint-text text-[11.5px] shrink-0 ml-1">1h</span>
+</button>
+<!-- Row 3 -->
+<button class="sidebar-bot-row w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-muted-text hover:bg-active-row/70 hover:text-foreground-ink transition-colors text-left">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-2.5 h-2.5 rounded-full bg-orb-violet shrink-0"></span>
+<span class="truncate font-ui-chrome text-ui-chrome">技术调研员</span>
+</div>
+<span class="text-faint-text text-[11.5px] shrink-0 ml-1">6h</span>
+</button>
+</div>
+<!-- Projects -->
+<div class="space-y-1">
+<div class="flex items-center gap-2 px-2 py-0.5 text-muted-text text-[12.5px]">
+<span class="shrink-0">Projects</span>
+<span class="flex-1 h-[1px] bg-hairline-border"></span>
+<span class="text-faint-text text-[11.5px]">2</span>
+</div>
+<button class="w-full flex flex-col px-2 py-1.5 rounded-lg text-foreground-ink hover:bg-active-row/70 transition-colors text-left">
+<div class="flex items-center justify-between w-full">
+<span class="font-ui-chrome text-ui-chrome truncate">orca-shell</span>
+<span class="w-1.5 h-1.5 rounded-full bg-diff-added shrink-0"></span>
+</div>
+<span class="text-faint-text text-[11.5px] truncate">Mac mini · 1 running</span>
+</button>
+<button class="w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-muted-text hover:bg-active-row/70 hover:text-foreground-ink transition-colors text-left">
+<span class="font-ui-chrome text-ui-chrome truncate">strix-lens</span>
+</button>
+</div>
+<!-- Inactive Last 72h -->
+<div class="space-y-1">
+<div class="flex items-center gap-2 px-2 py-0.5 text-muted-text text-[12.5px]">
+<span class="shrink-0">Inactive Last 72h</span>
+<span class="flex-1 h-[1px] bg-hairline-border"></span>
+<span class="text-faint-text text-[11.5px]">5</span>
+</div>
+<button class="w-full flex items-center px-2 py-1.5 rounded-lg text-muted-text hover:bg-active-row/70 hover:text-foreground-ink transition-colors text-left">
+<span class="font-ui-chrome text-ui-chrome truncate">网关鉴权与多端会话隔离</span>
+</button>
+<button class="w-full flex items-center px-2 py-1.5 rounded-lg text-muted-text hover:bg-active-row/70 hover:text-foreground-ink transition-colors text-left">
+<span class="font-ui-chrome text-ui-chrome truncate">个人知识库目录收敛</span>
+</button>
+</div>
+</div>
+</div>
+</aside>
+<!-- 2. Center Inset Rounded Porcelain Canvas (#FAFAF8) -->
+<main class="flex-1 bg-canvas-sheet rounded-b-xl rounded-tr-xl mb-2 border border-hairline-border/70 flex flex-col min-w-0 overflow-hidden">
+<!-- Generous Airy Conversation Thread -->
+<div class="flex-1 overflow-y-auto px-margin py-space-xl" id="thread-scroll">
+<div class="max-w-[640px] mx-auto space-y-6">
+<!-- User Prompt Pill 1 -->
+<div class="flex justify-end">
+<div class="max-w-[85%] bg-user-bubble border border-hairline-border rounded-[16px] px-4 py-2.5 text-foreground-ink font-body-prose text-body-prose">
+              把刚聊清楚的双端 E2EE 边界沉淀进 MEMORY.md，然后按这个规范初始化 orca-shell 项目
+            </div>
+</div>
+<!-- Quiet Single-Line Tool Status -->
+<div class="flex items-center gap-2 text-muted-text font-ui-chrome text-[12.5px]">
+<span>◎ Forked branch from Home · Updated MEMORY.md (+3 lines)</span>
+</div>
+<!-- Borderless AI Reply 1 -->
+<div class="space-y-3.5 text-foreground-ink font-body-prose text-body-prose">
+<p class="leading-[1.68]">
+<strong class="font-semibold">已沉淀并立项。</strong> 双端协作边界已写入内联芯片
+              <button class="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-[6px] bg-inline-chip border border-hairline-border text-foreground-ink font-ui-chrome text-[12.5px] hover:bg-active-row transition-colors align-baseline" data-chip="memory">
+<span>📄</span><span>MEMORY.md</span>
+</button>
+              与
+              <button class="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-[6px] bg-inline-chip border border-hairline-border text-foreground-ink font-ui-chrome text-[12.5px] hover:bg-active-row transition-colors align-baseline" data-chip="e2ee">
+<span>📄</span><span>memory/e2ee-boundary.md</span>
+</button>：Mac mini 仅作为无状态官方 Runtime 跟随上游自动升级，MacBook 维护独立旁路 UI 外壳。
+            </p>
+<p class="leading-[1.68]">
+              新项目
+              <button class="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-[6px] bg-inline-chip border border-hairline-border text-foreground-ink font-ui-chrome text-[12.5px] hover:bg-active-row transition-colors align-baseline" data-chip="orca">
+<span>📦</span><span>orca-shell</span>
+</button>
+              已在 Mac mini 初始化完毕，主执行会话
+              <button class="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-[6px] bg-inline-chip border border-hairline-border text-foreground-ink font-ui-chrome text-[12.5px] hover:bg-active-row transition-colors align-baseline">
+<span>⑂</span><span>搭建 Amp 风格外壳</span>
+</button>
+              正在后台运行，点击芯片即可直接切入审阅。
+            </p>
+</div>
+<!-- User Prompt Pill 2 -->
+<div class="flex justify-end pt-2">
+<div class="max-w-[85%] bg-user-bubble border border-hairline-border rounded-[16px] px-4 py-2.5 text-foreground-ink font-body-prose text-body-prose">
+              很好，主线会话那边需要同步吗？
+            </div>
+</div>
+<!-- Borderless AI Reply 2 -->
+<div class="text-foreground-ink font-body-prose text-body-prose">
+<p class="leading-[1.68]">
+<strong class="font-semibold">不需要手动同步。</strong> 下次在
+              <button class="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-[6px] bg-inline-chip border border-hairline-border text-foreground-ink font-ui-chrome text-[12.5px] hover:bg-active-row transition-colors align-baseline">
+<span>◎</span><span>主线会话 (Home)</span>
+</button>
+              发起新话题时会自动读取最新的 SOUL.md 与 MEMORY.md。
+            </p>
+</div>
+</div>
+</div>
+<!-- Bottom Centered Floating Minimalist Composer Capsule -->
+<div class="px-margin pb-5 pt-2 shrink-0">
+<div class="max-w-[640px] mx-auto bg-composer-fill border border-hairline-border rounded-[20px] px-4 pt-3 pb-2.5">
+<textarea class="w-full bg-transparent border-0 focus:ring-0 p-0 resize-none text-foreground-ink placeholder:text-faint-text font-body-prose text-body-prose" id="composer-input" placeholder="发消息、开启新分支话题，或直接让幕僚更新记忆…" rows="2"></textarea>
+<div class="flex items-center justify-between pt-2">
+<!-- Left: Paperclip + Model Selector -->
+<div class="flex items-center gap-2 text-muted-text">
+<button class="p-1 rounded-lg hover:bg-active-row hover:text-foreground-ink transition-colors" title="Attach file">
+<span class="material-symbols-outlined text-[17px]">attach_file</span>
+</button>
+<button class="flex items-center gap-1 px-2 py-0.5 rounded-lg hover:bg-active-row hover:text-foreground-ink transition-colors font-ui-chrome text-[12.5px]">
+<span>Claude Opus 4.6 · High</span>
+</button>
+</div>
+<!-- Right: Microphone + 26px Muted-Gray Send Circle -->
+<div class="flex items-center gap-2">
+<button class="p-1 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors" title="Voice input">
+<span class="material-symbols-outlined text-[17px]">mic</span>
+</button>
+<button class="w-[26px] h-[26px] rounded-full bg-composer-send text-canvas-sheet flex items-center justify-center hover:bg-foreground-ink active:scale-95 transition-all" id="send-btn" title="Send">
+<span class="material-symbols-outlined text-[16px]">arrow_upward</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- 3. Right Context Inspector on Outer Stone Surface (310px, NO white card-in-card boxes) -->
+<aside class="w-[310px] h-full bg-shell-frame px-4 py-3 overflow-y-auto shrink-0 flex flex-col gap-5">
+<!-- Header -->
+<div class="space-y-1.5">
+<h1 class="font-page-title text-page-title text-foreground-ink">架构与规划师</h1>
+<p class="font-ui-chrome text-[12.5px] text-muted-text leading-relaxed">
+          负责系统架构边界、技术选型评估与新项目立项派发
+        </p>
+<div class="pt-0.5">
+<span class="inline-flex items-center gap-1 font-code-mono text-[11.5px] text-faint-text">
+<span>⌘ Mac mini · /Bots/architect</span>
+</span>
+</div>
+</div>
+<!-- Compact 3-Item Tab Row -->
+<div class="flex items-center gap-1 bg-shell-frame">
+<button class="inspector-tab px-2.5 py-1 rounded-lg text-muted-text hover:bg-active-row/70 hover:text-foreground-ink font-ui-chrome text-[12.5px] transition-colors">
+          ⑂ 分支 3
+        </button>
+<button class="inspector-tab px-2.5 py-1 rounded-lg bg-active-row text-foreground-ink font-ui-chrome text-[12.5px] transition-colors">
+          ✦ Soul &amp; Memory
+        </button>
+<button class="inspector-tab px-2.5 py-1 rounded-lg text-muted-text hover:bg-active-row/70 hover:text-foreground-ink font-ui-chrome text-[12.5px] transition-colors">
+          📦 项目 1
+        </button>
+</div>
+<!-- Collapsible Group: Living Docs -->
+<div class="space-y-1.5">
+<button class="collapse-toggle w-full flex items-center justify-between text-muted-text hover:text-foreground-ink font-ui-chrome text-[12.5px] py-0.5 transition-colors">
+<span>Living Docs</span>
+<span class="material-symbols-outlined text-[15px] transition-transform">expand_more</span>
+</button>
+<div class="collapse-content space-y-1">
+<!-- Row 1 -->
+<button class="w-full flex items-start gap-2.5 px-2 py-1.5 rounded-lg hover:bg-active-row/70 transition-colors text-left">
+<span class="material-symbols-outlined text-[16px] text-diff-added mt-0.5">description</span>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-2">
+<span class="font-ui-chrome text-ui-chrome text-foreground-ink truncate">SOUL.md</span>
+<span class="text-faint-text text-[11.5px] shrink-0">42 lines</span>
+</div>
+<div class="text-muted-text text-[11.5px] truncate">核心职责与三不原则 · 2d</div>
+</div>
+</button>
+<!-- Row 2 (Subtle Active Highlight) -->
+<button class="w-full flex items-start gap-2.5 px-2 py-1.5 rounded-lg bg-active-row transition-colors text-left" id="inspector-memory-row">
+<span class="material-symbols-outlined text-[16px] text-orb-blue mt-0.5">description</span>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-2">
+<span class="font-ui-chrome text-ui-chrome text-foreground-ink truncate">MEMORY.md</span>
+<span class="text-diff-added font-code-mono text-[11.5px] shrink-0">+3</span>
+</div>
+<div class="text-muted-text text-[11.5px] truncate">刚刚写入：双端协作与 E2EE 边界 · 预览 / 编辑</div>
+</div>
+</button>
+<!-- Row 3 -->
+<button class="w-full flex items-start gap-2.5 px-2 py-1.5 rounded-lg hover:bg-active-row/70 transition-colors text-left" id="inspector-e2ee-row">
+<span class="material-symbols-outlined text-[16px] text-orb-violet mt-0.5">description</span>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-2">
+<span class="font-ui-chrome text-ui-chrome text-foreground-ink truncate">memory/e2ee-boundary.md</span>
+<span class="text-diff-added font-code-mono text-[11.5px] shrink-0">New</span>
+</div>
+<div class="text-muted-text text-[11.5px] truncate">自当前分支话题提炼 · 1m</div>
+</div>
+</button>
+</div>
+</div>
+<!-- Collapsible Group: Active Branches -->
+<div class="space-y-1.5">
+<button class="collapse-toggle w-full flex items-center justify-between text-muted-text hover:text-foreground-ink font-ui-chrome text-[12.5px] py-0.5 transition-colors">
+<span>Active Branches</span>
+<span class="material-symbols-outlined text-[15px] transition-transform">expand_more</span>
+</button>
+<div class="collapse-content space-y-1">
+<button class="w-full flex items-start gap-2.5 px-2 py-1.5 rounded-lg hover:bg-active-row/70 transition-colors text-left">
+<span class="w-2.5 h-2.5 rounded-full bg-orb-blue mt-1 shrink-0"></span>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-2">
+<span class="font-ui-chrome text-ui-chrome text-foreground-ink truncate">网关鉴权与多端会话隔离</span>
+<span class="text-faint-text text-[11.5px] shrink-0">now</span>
+</div>
+<div class="text-muted-text text-[11.5px] truncate">当前所在分支 · 已产出 1 个项目</div>
+</div>
+</button>
+<button class="w-full flex items-start gap-2.5 px-2 py-1.5 rounded-lg hover:bg-active-row/70 transition-colors text-left">
+<span class="w-2.5 h-2.5 rounded-full bg-faint-text mt-1 shrink-0"></span>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-2">
+<span class="font-ui-chrome text-ui-chrome text-foreground-ink truncate">主线会话 (Home)</span>
+<span class="text-faint-text text-[11.5px] shrink-0">3h</span>
+</div>
+<div class="text-muted-text text-[11.5px] truncate">长期规划主线程</div>
+</div>
+</button>
+</div>
+</div>
+<!-- Collapsible Group: Spawned Projects -->
+<div class="space-y-1.5">
+<button class="collapse-toggle w-full flex items-center justify-between text-muted-text hover:text-foreground-ink font-ui-chrome text-[12.5px] py-0.5 transition-colors">
+<span>Spawned Projects</span>
+<span class="material-symbols-outlined text-[15px] transition-transform">expand_more</span>
+</button>
+<div class="collapse-content space-y-1">
+<button class="w-full flex items-start gap-2.5 px-2 py-1.5 rounded-lg hover:bg-active-row/70 transition-colors text-left" id="inspector-orca-row">
+<span class="material-symbols-outlined text-[16px] text-orb-amber mt-0.5">folder_open</span>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-2">
+<span class="font-ui-chrome text-ui-chrome text-foreground-ink truncate">orca-shell</span>
+<span class="text-diff-added font-code-mono text-[11.5px] shrink-0">working</span>
+</div>
+<div class="text-muted-text text-[11.5px] truncate">Mac mini · 点击切入项目执行视图 →</div>
+</div>
+</button>
+</div>
+</div>
+</aside>
+</div>
+<script>
+    // Collapsible Inspector Groups
+    document.querySelectorAll('.collapse-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const content = btn.nextElementSibling;
+        const icon = btn.querySelector('.material-symbols-outlined');
+        content.classList.toggle('hidden');
+        icon.style.transform = content.classList.contains('hidden') ? 'rotate(-90deg)' : 'rotate(0deg)';
+      });
+    });
+
+    // Inspector Tabs
+    document.querySelectorAll('.inspector-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.inspector-tab').forEach(t => {
+          t.classList.remove('bg-active-row', 'text-foreground-ink');
+          t.classList.add('text-muted-text');
+        });
+        tab.classList.add('bg-active-row', 'text-foreground-ink');
+        tab.classList.remove('text-muted-text');
+      });
+    });
+
+    // Sidebar Bot Selection
+    document.querySelectorAll('.sidebar-bot-row').forEach(row => {
+      row.addEventListener('click', () => {
+        document.querySelectorAll('.sidebar-bot-row').forEach(r => {
+          r.classList.remove('bg-active-row', 'text-foreground-ink');
+          r.classList.add('text-muted-text');
+        });
+        row.classList.add('bg-active-row', 'text-foreground-ink');
+        row.classList.remove('text-muted-text');
+      });
+    });
+
+    // Inline Chip -> Highlight Inspector Row
+    const chipMap = {
+      'memory': 'inspector-memory-row',
+      'e2ee': 'inspector-e2ee-row',
+      'orca': 'inspector-orca-row'
+    };
+    document.querySelectorAll('[data-chip]').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const targetId = chipMap[chip.dataset.chip];
+        const target = document.getElementById(targetId);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          target.classList.add('ring-1', 'ring-primary/40');
+          setTimeout(() => target.classList.remove('ring-1', 'ring-primary/40'), 900);
+        }
+      });
+    });
+
+    // Composer Send Interaction
+    const composerInput = document.getElementById('composer-input');
+    const sendBtn = document.getElementById('send-btn');
+    const threadContainer = document.querySelector('#thread-scroll > div');
+
+    function sendMessage() {
+      const text = composerInput.value.trim();
+      if (!text) return;
+      const bubble = document.createElement('div');
+      bubble.className = 'flex justify-end pt-2';
+      bubble.innerHTML = `<div class="max-w-[85%] bg-user-bubble border border-hairline-border rounded-[16px] px-4 py-2.5 text-foreground-ink font-body-prose text-body-prose"></div>`;
+      bubble.querySelector('div').textContent = text;
+      threadContainer.appendChild(bubble);
+      composerInput.value = '';
+      document.getElementById('thread-scroll').scrollTop = document.getElementById('thread-scroll').scrollHeight;
+    }
+
+    sendBtn.addEventListener('click', sendMessage);
+    composerInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+  </script>
+</body></html>

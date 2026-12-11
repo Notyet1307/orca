@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Amp Thread — orca-shell · 搭建 Amp 风格外壳</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-dim": "#d8dadf",
+            "primary-fixed-dim": "#97cbff",
+            "active-row": "#DDE0DA",
+            "canvas-sheet": "#FAFAF8",
+            "surface-container-high": "#e6e8ed",
+            "composer-fill": "#F4F4F2",
+            "primary-container": "#2b7cb8",
+            "orb-violet": "#6D55B5",
+            "tertiary-fixed": "#ffddb4",
+            "faint-text": "#8F938D",
+            "surface-container-highest": "#e0e2e8",
+            "background": "#f7f9ff",
+            "surface-tint": "#00639b",
+            "hairline-border": "#D8DBD5",
+            "surface": "#f7f9ff",
+            "diff-deleted": "#C43B31",
+            "on-secondary": "#ffffff",
+            "tertiary": "#835500",
+            "inline-chip": "#EFEFECE6",
+            "on-error": "#ffffff",
+            "inverse-surface": "#2d3135",
+            "on-surface-variant": "#404750",
+            "outline-variant": "#c0c7d1",
+            "surface-variant": "#e0e2e8",
+            "on-background": "#191c20",
+            "error-container": "#ffdad6",
+            "surface-bright": "#f7f9ff",
+            "surface-container": "#eceef3",
+            "orb-blue": "#2B7CB8",
+            "secondary-fixed": "#ffdcc6",
+            "error": "#ba1a1a",
+            "on-secondary-fixed": "#301400",
+            "primary-fixed": "#cee5ff",
+            "outline": "#717881",
+            "tertiary-container": "#a46b00",
+            "surface-container-lowest": "#ffffff",
+            "on-primary-fixed": "#001d33",
+            "secondary": "#954a00",
+            "surface-subtle": "#F2F3F0",
+            "on-tertiary": "#ffffff",
+            "on-tertiary-container": "#0a0400",
+            "on-secondary-container": "#6c3400",
+            "diff-added": "#247A4D",
+            "primary": "#00639b",
+            "shell-frame": "#EAECE7",
+            "on-primary-container": "#00060e",
+            "secondary-container": "#fe9747",
+            "inverse-primary": "#97cbff",
+            "orb-amber": "#C86D1F",
+            "on-primary-fixed-variant": "#004a76",
+            "on-primary": "#ffffff",
+            "on-secondary-fixed-variant": "#713700",
+            "diff-modified": "#B8741A",
+            "surface-container-low": "#f2f3f9",
+            "on-error-container": "#93000a",
+            "inverse-on-surface": "#eff1f6",
+            "on-tertiary-fixed-variant": "#633f00",
+            "secondary-fixed-dim": "#ffb784",
+            "on-tertiary-fixed": "#291800",
+            "foreground-ink": "#0B0D0B",
+            "on-surface": "#191c20",
+            "user-bubble": "#EAEEE8",
+            "composer-send": "#6E716B",
+            "tertiary-fixed-dim": "#ffb955",
+            "muted-text": "#686C66"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "space-lg": "1.5rem",
+            "sidebar": "224px",
+            "rail": "44px",
+            "space-xs": "0.25rem",
+            "margin": "1.5rem",
+            "gutter": "1rem",
+            "space-md": "1rem",
+            "space-xl": "2rem",
+            "inspector": "320px"
+          },
+          "fontFamily": {
+            "page-title": [
+              "-apple-system", "BlinkMacSystemFont", "Geist", "PingFang SC", "sans-serif"
+            ],
+            "code-mono": [
+              "Berkeley Mono", "Geist Mono", "SF Mono", "monospace"
+            ],
+            "body-prose": [
+              "-apple-system", "BlinkMacSystemFont", "Geist", "PingFang SC", "sans-serif"
+            ],
+            "ui-chrome": [
+              "-apple-system", "BlinkMacSystemFont", "Geist", "PingFang SC", "sans-serif"
+            ]
+          },
+          "fontSize": {
+            "page-title": [
+              "18px",
+              {
+                "lineHeight": "24px",
+                "letterSpacing": "-0.015em",
+                "fontWeight": "600"
+              }
+            ],
+            "code-mono": [
+              "12.5px",
+              {
+                "lineHeight": "1.55",
+                "fontWeight": "400"
+              }
+            ],
+            "body-prose": [
+              "14px",
+              {
+                "lineHeight": "1.62",
+                "fontWeight": "400"
+              }
+            ],
+            "ui-chrome": [
+              "13px",
+              {
+                "lineHeight": "1.4",
+                "fontWeight": "500"
+              }
+            ]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20;
+      user-select: none;
+    }
+    /* Custom subtle scrollbars for native desktop feel */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(104, 108, 102, 0.2);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(104, 108, 102, 0.35);
+    }
+  </style>
+</head>
+<body class="bg-shell-frame text-foreground-ink font-ui-chrome antialiased h-screen w-screen overflow-hidden flex select-none">
+<!-- 1. Collapsed Far-Left 44px Icon Rail Only (on #EAECE7 stone frame, no sidebar list, no vertical divider line) -->
+<aside class="bg-shell-frame flex flex-col justify-between items-center w-rail py-space-sm shrink-0 h-full">
+<div class="flex flex-col items-center gap-4 w-full">
+<!-- macOS Traffic Lights -->
+<div class="flex items-center justify-center gap-1.5 pt-1 pb-1">
+<span class="w-2.5 h-2.5 rounded-full bg-diff-deleted/80 inline-block"></span>
+<span class="w-2.5 h-2.5 rounded-full bg-diff-modified/80 inline-block"></span>
+<span class="w-2.5 h-2.5 rounded-full bg-diff-added/80 inline-block"></span>
+</div>
+<!-- 6 Minimal Monochrome Line Icons -->
+<nav aria-label="Primary Rail" class="flex flex-col items-center gap-1.5 w-full px-1.5">
+<button class="w-8 h-8 flex items-center justify-center rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors duration-150" data-icon="chat_bubble_outline" title="Threads">
+<span class="material-symbols-outlined text-[18px]">chat_bubble_outline</span>
+</button>
+<!-- Active: Project Folders framed in subtle #DDE0DA 32x32px 8px-radius square -->
+<button class="w-8 h-8 flex items-center justify-center rounded-lg bg-active-row text-foreground-ink transition-colors duration-150" data-icon="folder_open" title="Files">
+<span class="material-symbols-outlined text-[18px]">folder_open</span>
+</button>
+<button class="w-8 h-8 flex items-center justify-center rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors duration-150" data-icon="search" title="Search">
+<span class="material-symbols-outlined text-[18px]">search</span>
+</button>
+<button class="w-8 h-8 flex items-center justify-center rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors duration-150" data-icon="account_tree" title="Source Control">
+<span class="material-symbols-outlined text-[18px]">account_tree</span>
+</button>
+<button class="w-8 h-8 flex items-center justify-center rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors duration-150" data-icon="terminal" title="Terminal">
+<span class="material-symbols-outlined text-[18px]">terminal</span>
+</button>
+<button class="w-8 h-8 flex items-center justify-center rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors duration-150" data-icon="tune" title="Settings">
+<span class="material-symbols-outlined text-[18px]">tune</span>
+</button>
+</nav>
+</div>
+<!-- User Avatar + Tiny Green Status Dot -->
+<div class="relative pb-1">
+<img class="w-7 h-7 rounded-full object-cover border border-hairline-border" data-alt="Minimalist studio portrait of a software architect in soft natural daylight against a pale sage-stone background, wearing a quiet charcoal crewneck sweater. The aesthetic is serene, ultra-clean, and understated, matching a light-mode porcelain and sage-stone macOS desktop environment." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAUCkFhoob7R7dqA8klzlELKruyamoeztvMNDf0WzRR5aE9GeDezzZ1O1Vh6aY2BHutk1tg56rtjP6NIDzcNLPMonc4OxiYaq9TpjFW8UKenMOd2h6DhupTDK91vAAKalPpV_bx3rhos7rAILeHf2k2GdRYY43oAP5wieRbwWPRF3rreP0jlq2QAZSb5iIa8o0yeVboioTordv584vsXCf9O8jhnsGYP6hgudODmBZ4TFcdbcMBntyHqoCVqyAexw"/>
+<span class="absolute bottom-0.5 right-0 w-2 h-2 rounded-full bg-diff-added ring-2 ring-shell-frame"></span>
+</div>
+</aside>
+<!-- Main Right Column: Top 38px Fused Tab Bar + Rounded Porcelain Canvas -->
+<div class="flex-1 flex flex-col min-w-0 h-full pr-2 pb-2">
+<!-- 2. Top 38px Fused Tab Bar (on #EAECE7 stone frame) -->
+<header class="bg-shell-frame flex justify-between items-end w-full h-[38px] pr-2 shrink-0">
+<!-- Left: Back Breadcrumb + Fused Active Tab + Sibling Tab + Plus -->
+<div class="flex items-end gap-1.5 h-full pt-1.5">
+<button class="flex items-center gap-1 px-2.5 py-1 mb-0.5 rounded-lg text-ui-chrome font-ui-chrome text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors duration-150">
+<span>←</span>
+<span>架构与规划师</span>
+</button>
+<!-- Active Fused Porcelain Tab (merges seamlessly into main canvas below) -->
+<div class="relative z-10 flex items-center gap-2 px-3.5 h-[32px] bg-canvas-sheet text-foreground-ink rounded-t-xl border-t border-l border-r border-hairline-border text-ui-chrome font-ui-chrome translate-y-[1px]">
+<span class="text-[12px]">📦</span>
+<span class="font-medium tracking-tight">orca-shell · 搭建 Amp 风格外壳</span>
+<button class="text-muted-text hover:text-foreground-ink ml-1 leading-none">⋯</button>
+</div>
+<!-- Inactive Sibling Tab -->
+<button class="flex items-center gap-1.5 px-3 h-[30px] mb-0.5 rounded-t-xl text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors duration-150 text-ui-chrome font-ui-chrome">
+<span class="text-[12px] opacity-75">⑂</span>
+<span>网关鉴权分支</span>
+</button>
+<!-- Quiet Plus Button -->
+<button class="w-7 h-7 mb-0.5 flex items-center justify-center rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors duration-150 text-[16px] leading-none">
+          +
+        </button>
+</div>
+<!-- Right: Subtle Host Label + Ghost Share + Active View Toggle -->
+<div class="flex items-center gap-2 pb-1">
+<span class="text-[12px] text-faint-text px-2 py-0.5 rounded-lg">Mac mini</span>
+<button class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-ui-chrome font-ui-chrome text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors duration-150">
+<span>Share</span>
+</button>
+<button class="w-7 h-7 flex items-center justify-center rounded-lg bg-active-row text-foreground-ink transition-colors duration-150" data-icon="view_sidebar" title="Toggle Split View">
+<span class="material-symbols-outlined text-[17px]">view_sidebar</span>
+</button>
+</div>
+</header>
+<!-- 3. Main Rounded Porcelain Sheet (#FAFAF8, 12px radius, 1px #D8DBD5 hairline border) -->
+<main class="flex-1 bg-canvas-sheet rounded-[12px] border border-hairline-border flex overflow-hidden min-h-0">
+<!-- Left Pane (56% width) — Clean Project Agent Transcript & Floating Composer -->
+<section class="w-[56%] h-full border-r border-hairline-border flex flex-col justify-between min-w-0 relative">
+<!-- Scrollable Thread Content -->
+<div class="flex-1 overflow-y-auto px-8 pt-6 pb-36">
+<div class="max-w-[660px] mx-auto space-y-5">
+<!-- Quiet Monospace Command Line at Top -->
+<div class="font-code-mono text-code-mono text-muted-text bg-surface-subtle/70 border border-hairline-border/70 rounded-lg px-3 py-1.5 inline-block">
+              $ pnpm tc:web &amp;&amp; pnpm dev:web --host 127.0.0.1
+            </div>
+<!-- Crisp Sans-Serif Section Heading -->
+<h1 class="font-page-title text-page-title text-foreground-ink">
+              旁路外壳与双视图切换接线完成
+            </h1>
+<!-- Clean Borderless Prose with Inline Clickable Chips -->
+<p class="font-body-prose text-body-prose text-foreground-ink select-text">
+              已完成双视图路由解耦。
+              <button class="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-[6px] bg-inline-chip border border-hairline-border font-code-mono text-code-mono text-foreground-ink hover:bg-active-row transition-colors duration-150 align-baseline">
+<span>📄</span><span>App.tsx</span>
+</button>
+              保留后台运行时状态同步与 IPC 事件订阅，仅将主视觉渲染树旁路至全新的
+              <button class="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-[6px] bg-inline-chip border border-hairline-border font-code-mono text-code-mono text-foreground-ink hover:bg-active-row transition-colors duration-150 align-baseline">
+<span>📄</span><span>StudioShell.tsx</span>
+</button>
+              ，确保在不中断现有会话流的前提下完成桌面端原生质感升级。
+            </p>
+<!-- Softly Tinted Rounded Code Block -->
+<div class="bg-surface-subtle rounded-[10px] border border-hairline-border/60 px-4 py-3 font-code-mono text-code-mono text-foreground-ink overflow-x-auto select-text">
+<pre class="leading-[1.6]"><code><span class="text-muted-text">export function</span> <span class="text-primary">App</span>() {
+  <span class="text-muted-text">const</span> runtime = <span class="text-foreground-ink">useBackgroundRuntimeSync</span>();
+  <span class="text-muted-text">if</span> (runtime.useCustomShell) {
+    <span class="text-muted-text">return</span> &lt;<span class="text-diff-added">AmpStudioShell</span> <span class="text-muted-text">runtime</span>={runtime} /&gt;;
+  }
+  <span class="text-muted-text">return</span> &lt;<span class="text-foreground-ink">LegacyWorkspace</span> <span class="text-muted-text">runtime</span>={runtime} /&gt;;
+}</code></pre>
+</div>
+<!-- Clean Borderless 3-Row Markdown Summary Table (thin horizontal rules only) -->
+<div class="pt-1 select-text">
+<table class="w-full text-left border-collapse font-body-prose text-body-prose">
+<thead>
+<tr class="border-b border-hairline-border text-muted-text font-ui-chrome text-ui-chrome">
+<th class="py-2 pr-4 font-medium">模块</th>
+<th class="py-2 px-4 font-medium">状态</th>
+<th class="py-2 pl-4 font-medium">说明</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-hairline-border/70">
+<tr>
+<td class="py-2.5 pr-4 font-code-mono text-code-mono text-foreground-ink">App.tsx</td>
+<td class="py-2.5 px-4 text-diff-added font-ui-chrome text-ui-chrome">已接线</td>
+<td class="py-2.5 pl-4 text-muted-text">保留后台同步，旁路挂载新外壳</td>
+</tr>
+<tr>
+<td class="py-2.5 pr-4 font-code-mono text-code-mono text-foreground-ink">StudioShell.tsx</td>
+<td class="py-2.5 px-4 text-diff-added font-ui-chrome text-ui-chrome">新增</td>
+<td class="py-2.5 pl-4 text-muted-text">44px 图标轨 + 融合标签栏 + 双栏画布</td>
+</tr>
+<tr>
+<td class="py-2.5 pr-4 font-code-mono text-code-mono text-foreground-ink">BotSpaceInspector.tsx</td>
+<td class="py-2.5 px-4 text-diff-added font-ui-chrome text-ui-chrome">新增</td>
+<td class="py-2.5 pl-4 text-muted-text">右侧 Changes / Files / Terminal 检查器</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<!-- Bottom Centered Floating Minimalist Composer Capsule -->
+<div class="absolute bottom-5 inset-x-0 px-6 flex justify-center pointer-events-none">
+<div class="w-full max-w-[680px] bg-composer-fill border border-hairline-border rounded-[20px] px-4 pt-3 pb-2.5 pointer-events-auto">
+<textarea class="w-full bg-transparent border-0 focus:ring-0 p-0 resize-none font-body-prose text-body-prose text-foreground-ink placeholder:text-faint-text leading-relaxed" id="composer-input" placeholder="继续向 orca-shell 提问或下达指令..." rows="1"></textarea>
+<div class="flex items-center justify-between pt-2 mt-1">
+<div class="flex items-center gap-2 text-muted-text">
+<button class="w-6 h-6 flex items-center justify-center rounded-lg hover:bg-active-row hover:text-foreground-ink transition-colors duration-150" data-icon="attach_file" title="Attach file">
+<span class="material-symbols-outlined text-[16px]">attach_file</span>
+</button>
+<span class="text-[12.5px] font-ui-chrome text-muted-text">Claude Opus 4.6 · High</span>
+</div>
+<div class="flex items-center gap-2">
+<button class="w-6 h-6 flex items-center justify-center rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors duration-150" data-icon="mic" title="Voice input">
+<span class="material-symbols-outlined text-[16px]">mic</span>
+</button>
+<button class="w-[26px] h-[26px] rounded-full bg-composer-send text-on-primary flex items-center justify-center hover:opacity-90 transition-opacity duration-150" id="send-btn" title="Send">
+<span class="text-[14px] leading-none font-medium">↑</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Right Pane (44% width) — Exact Amp-Style "Changes / Files / Terminal" Pane -->
+<section class="w-[44%] h-full flex flex-col min-w-0 bg-canvas-sheet">
+<!-- Top Pane Tab Strip -->
+<div class="flex items-center justify-between px-4 h-[40px] border-b border-hairline-border shrink-0">
+<div class="flex items-center gap-1" id="inspector-tabs">
+<button class="inspector-tab px-2.5 py-1 rounded-lg bg-active-row text-foreground-ink font-ui-chrome text-ui-chrome transition-colors duration-150" data-tab="changes">Changes</button>
+<button class="inspector-tab px-2.5 py-1 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink font-ui-chrome text-ui-chrome transition-colors duration-150" data-tab="files">Files</button>
+<button class="inspector-tab px-2.5 py-1 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink font-ui-chrome text-ui-chrome transition-colors duration-150" data-tab="terminal">Terminal</button>
+<button class="inspector-tab px-2.5 py-1 rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink font-ui-chrome text-ui-chrome transition-colors duration-150" data-tab="soul">Soul &amp; Brief</button>
+</div>
+<button class="w-6 h-6 flex items-center justify-center rounded-lg text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors duration-150" data-icon="open_in_full" title="Expand pane">
+<span class="material-symbols-outlined text-[15px]">open_in_full</span>
+</button>
+</div>
+<!-- Secondary Action Bar -->
+<div class="flex items-center justify-between px-4 py-2 border-b border-hairline-border/70 shrink-0">
+<div class="flex items-center gap-1">
+<button class="flex items-center gap-1 px-2 py-1 rounded-lg text-ui-chrome font-ui-chrome text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors duration-150">
+<span>🚀</span><span>Ship</span>
+</button>
+<button class="flex items-center gap-1 px-2 py-1 rounded-lg text-ui-chrome font-ui-chrome text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors duration-150">
+<span>☰</span><span>Review</span>
+</button>
+<button class="flex items-center gap-1 px-2 py-1 rounded-lg text-ui-chrome font-ui-chrome text-muted-text hover:bg-active-row hover:text-foreground-ink transition-colors duration-150">
+<span>↻</span><span>Sync</span><span class="text-[10px] opacity-70">⌄</span>
+</button>
+</div>
+<!-- Crisp Micro Diff Stats -->
+<div class="flex items-center gap-2 font-code-mono text-[11.5px]">
+<span class="text-diff-added">+246</span>
+<span class="text-diff-deleted">-4</span>
+<span class="text-diff-modified">~2</span>
+</div>
+</div>
+<!-- Scrollable Changes Content -->
+<div class="flex-1 overflow-y-auto px-4 py-3 space-y-2">
+<div class="text-[11px] font-ui-chrome tracking-wider text-faint-text uppercase px-1 pb-1">
+            UNSTAGED · MAC MINI
+          </div>
+<!-- Row 1: App.tsx (collapsed) -->
+<div class="group flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-surface-subtle transition-colors duration-150 cursor-pointer">
+<div class="flex items-center gap-2 min-w-0">
+<span class="text-muted-text text-[12px] w-3 text-center">&gt;</span>
+<span class="font-code-mono text-code-mono text-foreground-ink truncate">App.tsx</span>
+<span class="font-code-mono text-[11.5px] text-faint-text truncate">src/renderer/src</span>
+</div>
+<div class="flex items-center gap-2 shrink-0 font-code-mono text-[11.5px]">
+<span class="text-diff-added">+8</span>
+<span class="text-diff-deleted">-1</span>
+<span class="px-1 py-0.2 rounded border border-hairline-border text-diff-modified text-[10.5px] leading-tight">M</span>
+<button class="text-muted-text hover:text-foreground-ink opacity-70 group-hover:opacity-100">+</button>
+</div>
+</div>
+<!-- Row 2: StudioShell.tsx (expanded inline unified diff) -->
+<div class="rounded-lg border border-hairline-border/80 bg-canvas-sheet overflow-hidden">
+<div class="group flex items-center justify-between px-2 py-1.5 bg-surface-subtle/60 hover:bg-surface-subtle transition-colors duration-150 cursor-pointer">
+<div class="flex items-center gap-2 min-w-0">
+<span class="text-foreground-ink text-[12px] w-3 text-center">⌄</span>
+<span class="font-code-mono text-code-mono text-foreground-ink font-medium truncate">StudioShell.tsx</span>
+<span class="font-code-mono text-[11.5px] text-faint-text truncate">src/renderer/src/custom-ui</span>
+</div>
+<div class="flex items-center gap-2 shrink-0 font-code-mono text-[11.5px]">
+<span class="text-diff-added">+142</span>
+<span class="px-1 py-0.2 rounded border border-hairline-border text-diff-added text-[10.5px] leading-tight">A</span>
+<button class="text-muted-text hover:text-foreground-ink">+</button>
+</div>
+</div>
+<!-- 10-line light-mode unified diff with subtle green highlight bars -->
+<div class="border-t border-hairline-border/60 font-code-mono text-[11.5px] leading-[1.55] overflow-x-auto select-text">
+<div class="flex bg-diff-added/10 px-2.5 py-0.5">
+<span class="w-6 text-faint-text select-none">1</span>
+<span class="w-4 text-diff-added select-none">+</span>
+<span class="text-foreground-ink">import React from 'react';</span>
+</div>
+<div class="flex bg-diff-added/10 px-2.5 py-0.5">
+<span class="w-6 text-faint-text select-none">2</span>
+<span class="w-4 text-diff-added select-none">+</span>
+<span class="text-foreground-ink">import { BotSpaceInspector } from './BotSpaceInspector';</span>
+</div>
+<div class="flex bg-diff-added/10 px-2.5 py-0.5">
+<span class="w-6 text-faint-text select-none">3</span>
+<span class="w-4 text-diff-added select-none">+</span>
+<span class="text-foreground-ink"></span>
+</div>
+<div class="flex bg-diff-added/10 px-2.5 py-0.5">
+<span class="w-6 text-faint-text select-none">4</span>
+<span class="w-4 text-diff-added select-none">+</span>
+<span class="text-foreground-ink">export const AmpStudioShell: React.FC&lt;ShellProps&gt; = ({ runtime }) =&gt; {</span>
+</div>
+<div class="flex bg-diff-added/10 px-2.5 py-0.5">
+<span class="w-6 text-faint-text select-none">5</span>
+<span class="w-4 text-diff-added select-none">+</span>
+<span class="text-foreground-ink">  return (</span>
+</div>
+<div class="flex bg-diff-added/10 px-2.5 py-0.5">
+<span class="w-6 text-faint-text select-none">6</span>
+<span class="w-4 text-diff-added select-none">+</span>
+<span class="text-foreground-ink">    &lt;div className="bg-shell-frame flex h-screen w-screen"&gt;</span>
+</div>
+<div class="flex bg-diff-added/10 px-2.5 py-0.5">
+<span class="w-6 text-faint-text select-none">7</span>
+<span class="w-4 text-diff-added select-none">+</span>
+<span class="text-foreground-ink">      &lt;IconRail active="files" /&gt;</span>
+</div>
+<div class="flex bg-diff-added/10 px-2.5 py-0.5">
+<span class="w-6 text-faint-text select-none">8</span>
+<span class="w-4 text-diff-added select-none">+</span>
+<span class="text-foreground-ink">      &lt;PorcelainSheet splitView&gt;</span>
+</div>
+<div class="flex bg-diff-added/10 px-2.5 py-0.5">
+<span class="w-6 text-faint-text select-none">9</span>
+<span class="w-4 text-diff-added select-none">+</span>
+<span class="text-foreground-ink">        &lt;BotSpaceInspector runtime={runtime} /&gt;</span>
+</div>
+<div class="flex bg-diff-added/10 px-2.5 py-0.5">
+<span class="w-6 text-faint-text select-none">10</span>
+<span class="w-4 text-diff-added select-none">+</span>
+<span class="text-foreground-ink">      &lt;/PorcelainSheet&gt;</span>
+</div>
+</div>
+</div>
+<!-- Row 3: BotSpaceInspector.tsx (collapsed) -->
+<div class="group flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-surface-subtle transition-colors duration-150 cursor-pointer">
+<div class="flex items-center gap-2 min-w-0">
+<span class="text-muted-text text-[12px] w-3 text-center">&gt;</span>
+<span class="font-code-mono text-code-mono text-foreground-ink truncate">BotSpaceInspector.tsx</span>
+<span class="font-code-mono text-[11.5px] text-faint-text truncate">src/renderer/src/custom-ui</span>
+</div>
+<div class="flex items-center gap-2 shrink-0 font-code-mono text-[11.5px]">
+<span class="text-diff-added">+96</span>
+<span class="px-1 py-0.2 rounded border border-hairline-border text-diff-added text-[10.5px] leading-tight">A</span>
+<button class="text-muted-text hover:text-foreground-ink opacity-70 group-hover:opacity-100">+</button>
+</div>
+</div>
+</div>
+<!-- Quiet Bottom Commit Picker Bar -->
+<div class="px-4 py-2.5 border-t border-hairline-border flex items-center justify-between text-[12px] font-ui-chrome text-muted-text bg-canvas-sheet shrink-0">
+<span class="truncate">All Changes · custom-ui ahead of main · 同步进展回「架构与规划师」</span>
+</div>
+</section>
+</main>
+</div>
+<script>
+    // Subtle micro-interactions for right-pane tabs
+    document.querySelectorAll('.inspector-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.inspector-tab').forEach(t => {
+          t.classList.remove('bg-active-row', 'text-foreground-ink');
+          t.classList.add('text-muted-text');
+        });
+        tab.classList.add('bg-active-row', 'text-foreground-ink');
+        tab.classList.remove('text-muted-text');
+      });
+    });
+
+    // Auto-resize composer textarea
+    const composer = document.getElementById('composer-input');
+    if (composer) {
+      composer.addEventListener('input', () => {
+        composer.style.height = 'auto';
+        composer.style.height = Math.min(composer.scrollHeight, 120) + 'px';
+      });
+    }
+  </script>
+</body></html>
