@@ -1,4 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
+import { recomputeOn } from '@/lib/recompute-on'
 import {
   isChildWorkerEntry,
   isLiveAccessRequest,
@@ -288,16 +289,16 @@ export function useAmpNeedYouSnapshot(): AmpNeedYouSnapshot {
 
   return useMemo(
     () =>
-      resolveAmpNeedYouSnapshot({
-        agentCount,
-        botsEnabled,
-        accessRequests,
-        runtimeEnvironmentCatalogHydrated,
-        runtimeEnvironments,
-        runtimeStatusByEnvironmentId
-      }),
-    // botSignature invalidates memoized reads of external bot-catalog-snapshot state.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
+      recomputeOn([botSignature], () =>
+        resolveAmpNeedYouSnapshot({
+          agentCount,
+          botsEnabled,
+          accessRequests,
+          runtimeEnvironmentCatalogHydrated,
+          runtimeEnvironments,
+          runtimeStatusByEnvironmentId
+        })
+      ),
     [
       agentCount,
       botsEnabled,

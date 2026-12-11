@@ -114,3 +114,16 @@ export function computeAmpResponsiveSidebarCollapse(
     latches: { autoCollapsedLeft, autoCollapsedRight }
   }
 }
+
+export function computeAmpInitialResponsiveSidebarCollapse(
+  width: number,
+  current: AmpResponsiveSidebarState
+): AmpResponsiveCollapseStep {
+  if (!Number.isFinite(width) || width >= AMP_DUAL_SIDEBAR_BREAKPOINT) {
+    return { latches: { autoCollapsedLeft: false, autoCollapsedRight: false } }
+  }
+  return computeAmpResponsiveSidebarCollapse(AMP_DUAL_SIDEBAR_BREAKPOINT, width, current, {
+    autoCollapsedLeft: false,
+    autoCollapsedRight: false
+  })
+}

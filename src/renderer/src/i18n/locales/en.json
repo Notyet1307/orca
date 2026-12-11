@@ -34043,7 +34043,14 @@
       "viewInline": "View",
       "loadingTopics": "Loading topic files…",
       "noTopics": "No topic files in memory/ yet. Ask the bot in a topic chat to distill notes into memory/<topic>.md.",
-      "refresh": "Refresh"
+      "refresh": "Refresh",
+      "newTopic": "New topic",
+      "newTopicLabel": "New topic file name",
+      "newTopicPlaceholder": "topic-name.md",
+      "createTopic": "Create",
+      "invalidTopicName": "Use letters, numbers, dots, hyphens, or underscores without paths.",
+      "topicAlreadyExists": "{{file}} already exists.",
+      "createTopicFailed": "Couldn't create topic file."
     },
     "nav": {
       "returnTooltip": "Return to {{target}}",

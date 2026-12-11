@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -15,12 +15,14 @@ import { useAppStore } from '@/store'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import type { Bot } from '../../../../shared/bot-types'
 import { isBotSideChatTab } from '../../../../shared/bots/bot-home-tab'
+import { canonicalExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { botFolderDisplay } from '../bots/bot-presentation'
 import { useBotForWorkspace } from '../bots/bot-workspace'
 import { BotPanelHeader } from '../bots/BotPanelHeader'
 import { useBotNeedsYouCount, useBotNow } from '../bots/use-bot-now'
 import { updateBotReporting } from '../bots/bot-update-reporting'
 import {
+  type BotSettingsLeaveGuards,
   BotSettingsLeaveGuardContext,
   createBotSettingsLeaveGuards
 } from '../bots/settings-view/bot-settings-leave-guard'
@@ -28,12 +30,19 @@ import type { BotHome } from '../settings/bots/bot-home-files'
 import { openBotHomeFileTab } from '../settings/bots/bot-home-file-open'
 import { BotMemoryBody, BotSoulBody } from '../settings/bots/BotSoulAndMemoryBodies'
 import { useBotHome } from '../settings/bots/use-bot-home-file'
-import { useBotMemoryTopicCount } from '../settings/bots/use-bot-memory-topics'
+import { type BotMemoryTopics, useBotMemoryTopics } from '../settings/bots/use-bot-memory-topics'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotTopicFilesView, BotTopicQuickLinks } from './BotTopicFilesView'
 import {
+  countNonArchiveTopics,
+  listBotTopicFileNames,
+  resolveActiveTopicSelection
+} from './bot-topic-files-model'
+import {
+  type AmpMemoryFocusTarget,
   readLatestAmpMemoryFocusTarget,
-  subscribeAmpMemoryFocusIntent
+  subscribeAmpMemoryFocusIntent,
+  syncAmpMemoryActiveSection
 } from './amp-memory-focus-intent'
 import { useAmpStudioZhPatch } from './amp-studio-zh'
 
@@ -70,11 +79,49 @@ function buildDistillDraft(
   )
 }
 
+function matchesTargetBot(
+  target: AmpMemoryFocusTarget | null,
+  botId: string,
+  botHostId: Bot['hostId']
+): target is AmpMemoryFocusTarget {
+  return (
+    target !== null &&
+    (!target.botId || target.botId === botId) &&
+    (!target.botHostId ||
+      canonicalExecutionHostId(target.botHostId) === canonicalExecutionHostId(botHostId))
+  )
+}
+
+function BotTopicCountBadge({ count }: { count: number }): React.JSX.Element | null {
+  return count > 0 ? <span className="ml-1 tabular-nums opacity-70">{count}</span> : null
+}
+
+function createSerializedLeaveGuard(guards: BotSettingsLeaveGuards): () => Promise<boolean> {
+  let inFlight: Promise<boolean> | null = null
+  return () => {
+    if (inFlight) {
+      return Promise.resolve(false)
+    }
+    const promise = guards.ask().then(
+      (allowed) => {
+        inFlight = null
+        return allowed
+      },
+      () => {
+        inFlight = null
+        return false
+      }
+    )
+    inFlight = promise
+    return promise
+  }
+}
+
 function BotSoulMemoryTabs({
   bot,
   home,
   offline,
-  defaultSection = 'memory'
+  defaultSection
 }: {
   bot: Bot
   home: BotHome
@@ -83,27 +130,113 @@ function BotSoulMemoryTabs({
 }): React.JSX.Element {
   const t = useTranslate()
   const guards = useMemo(() => createBotSettingsLeaveGuards(), [])
+  const askLeave = useMemo(() => createSerializedLeaveGuard(guards), [guards])
   const [section, setSection] = useState<MemorySectionTab>(() => {
     const initial = readLatestAmpMemoryFocusTarget()
-    return defaultSection ?? initial?.section ?? 'memory'
+    return (
+      defaultSection ??
+      (matchesTargetBot(initial, bot.id, bot.hostId) ? initial.section : undefined) ??
+      'memory'
+    )
   })
-  const [selectedTopic, setSelectedTopic] = useState<string | null>(
-    () => readLatestAmpMemoryFocusTarget()?.topicFile ?? null
-  )
+  const [selectedTopic, setSelectedTopic] = useState<string | null>(() => {
+    const initial = readLatestAmpMemoryFocusTarget()
+    return matchesTargetBot(initial, bot.id, bot.hostId) ? (initial.topicFile ?? null) : null
+  })
+  const [memorySubTab, setMemorySubTab] = useState<'facts' | 'history'>(() => {
+    const initial = readLatestAmpMemoryFocusTarget()
+    return matchesTargetBot(initial, bot.id, bot.hostId) && initial.memorySubTab
+      ? initial.memorySubTab
+      : 'facts'
+  })
   const [topicsRefreshTick, setTopicsRefreshTick] = useState(0)
+  const [pendingCreated, setPendingCreated] = useState<{
+    name: string
+    listing: BotMemoryTopics | null
+  } | null>(null)
+  const topicsListing = useBotMemoryTopics(home, topicsRefreshTick)
+  const optimisticCreated =
+    pendingCreated && pendingCreated.listing === topicsListing ? pendingCreated.name : null
+  const topicNames = useMemo(
+    () => listBotTopicFileNames(topicsListing, optimisticCreated),
+    [topicsListing, optimisticCreated]
+  )
+  const effectiveTopic =
+    topicsListing !== null ? resolveActiveTopicSelection(topicNames, selectedTopic) : null
+  const nonArchiveTopicCount = useMemo(
+    () => countNonArchiveTopics(topicsListing, optimisticCreated),
+    [topicsListing, optimisticCreated]
+  )
+
+  useEffect(() => {
+    if (topicsListing !== null && effectiveTopic !== selectedTopic) {
+      setSelectedTopic(effectiveTopic)
+    }
+  }, [effectiveTopic, selectedTopic, topicsListing])
+
+  const navigateWithGuard = async (next: {
+    section: MemorySectionTab
+    topicFile?: string | null
+    memorySubTab?: 'facts' | 'history'
+  }): Promise<void> => {
+    const sectionChanged = next.section !== section
+    const resolvedNextTopic =
+      next.topicFile !== undefined
+        ? topicsListing !== null
+          ? resolveActiveTopicSelection(topicNames, next.topicFile)
+          : next.topicFile
+        : effectiveTopic
+    const topicChanged =
+      next.section === 'topics' &&
+      section === 'topics' &&
+      Boolean(next.topicFile) &&
+      resolvedNextTopic !== effectiveTopic
+    if ((sectionChanged || topicChanged) && !(await askLeave())) {
+      syncAmpMemoryActiveSection(bot.id, section, effectiveTopic, bot.hostId)
+      return
+    }
+    if (next.topicFile) {
+      setSelectedTopic(next.topicFile)
+    }
+    if (next.section === 'memory') {
+      if (next.memorySubTab) {
+        setMemorySubTab(next.memorySubTab)
+      } else if (sectionChanged) {
+        setMemorySubTab('facts')
+      }
+    } else if (sectionChanged) {
+      setMemorySubTab('facts')
+    }
+    if (sectionChanged) {
+      setSection(next.section)
+    }
+    syncAmpMemoryActiveSection(bot.id, next.section, resolvedNextTopic, bot.hostId)
+  }
+
+  const navigateRef = useRef(navigateWithGuard)
+  useEffect(() => {
+    navigateRef.current = navigateWithGuard
+  })
 
   useEffect(
     () =>
       subscribeAmpMemoryFocusIntent((target) => {
-        if (target.topicFile) {
-          setSelectedTopic(target.topicFile)
+        if (!matchesTargetBot(target, bot.id, bot.hostId)) {
+          return
         }
-        setSection(target.section)
+        void navigateRef.current({
+          section: target.section,
+          topicFile: target.topicFile,
+          memorySubTab: target.memorySubTab
+        })
       }),
-    []
+    [bot.id, bot.hostId]
   )
 
-  const topicCount = useBotMemoryTopicCount(home)
+  useEffect(() => {
+    syncAmpMemoryActiveSection(bot.id, section, effectiveTopic, bot.hostId)
+  }, [bot.id, bot.hostId, section, effectiveTopic])
+
   const focusedChatTab = useAppStore((s) => selectFocusedChatTab(s, s.activeWorktreeId))
   const isSideTopic = useAppStore((s) => {
     if (!focusedChatTab || !s.activeWorktreeId) {
@@ -112,17 +245,17 @@ function BotSoulMemoryTabs({
     return isBotSideChatTab(focusedChatTab, bot, hostlessChatsAreLocal(s, s.activeWorktreeId))
   })
 
-  const switchSection = async (next: MemorySectionTab): Promise<void> => {
-    if (next === section) {
-      return
-    }
-    if (await guards.ask()) {
-      setSection(next)
-    }
+  const switchSection = (next: MemorySectionTab): Promise<void> =>
+    navigateWithGuard({ section: next })
+
+  const handleCreatedTopic = (fileName: string): void => {
+    setPendingCreated({ name: fileName, listing: topicsListing })
+    setSelectedTopic(fileName)
+    setTopicsRefreshTick((n) => n + 1)
   }
 
   const handleDistillFromChat = (): void => {
-    const draft = buildDistillDraft(section, selectedTopic, t)
+    const draft = buildDistillDraft(section, effectiveTopic, t)
     const sessionId = focusedChatTab?.entityId
     if (focusedChatTab && sessionId) {
       appendNativeChatDraftCache(structuredAgentSessionDraftScopeKey(sessionId), draft)
@@ -154,9 +287,7 @@ function BotSoulMemoryTabs({
               <TabsTrigger value="soul">{SOUL_FILE}</TabsTrigger>
               <TabsTrigger value="topics">
                 {t('ampStudio.memory.topicsTab', 'Topics')}
-                {topicCount && topicCount > 0 ? (
-                  <span className="ml-1 tabular-nums opacity-70">{topicCount}</span>
-                ) : null}
+                <BotTopicCountBadge count={nonArchiveTopicCount} />
               </TabsTrigger>
             </TabsList>
 
@@ -188,13 +319,15 @@ function BotSoulMemoryTabs({
               <BotMemoryBody
                 bot={bot}
                 home={home}
+                tab={memorySubTab}
+                onTabChange={setMemorySubTab}
                 onOpenAsFile={() => openBotHomeFileTab(bot, home, MEMORY_FILE)}
               >
                 <BotTopicQuickLinks
                   home={home}
+                  listing={topicsListing}
                   onSelectTopic={(name) => {
-                    setSelectedTopic(name)
-                    void switchSection('topics')
+                    void navigateWithGuard({ section: 'topics', topicFile: name })
                   }}
                 />
               </BotMemoryBody>
@@ -205,6 +338,7 @@ function BotSoulMemoryTabs({
             <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5">
               <BotSoulBody
                 home={home}
+                flat
                 onOpenAsFile={() => openBotHomeFileTab(bot, home, SOUL_FILE)}
               />
             </div>
@@ -213,11 +347,14 @@ function BotSoulMemoryTabs({
           <TabsContent value="topics" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5">
               <BotTopicFilesView
-                key={topicsRefreshTick}
                 bot={bot}
                 home={home}
-                selectedTopic={selectedTopic}
+                listing={topicsListing}
+                topicNames={topicNames}
+                activeTopic={effectiveTopic}
+                beforeLeave={askLeave}
                 onSelectTopic={setSelectedTopic}
+                onCreatedTopic={handleCreatedTopic}
                 onRefreshTopics={() => setTopicsRefreshTick((n) => n + 1)}
               />
             </div>
@@ -282,6 +419,7 @@ export function BotSoulMemoryForBot({
 
 export default function BotSoulMemoryPanel(): React.JSX.Element | null {
   const workspaceId = useAppStore((s) => s.activeWorktreeId)
-  const bot = useBotForWorkspace(workspaceId)
-  return bot ? <BotSoulMemoryForBot key={bot.id} bot={bot} /> : null
+  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
+  const bot = useBotForWorkspace(workspaceId, activeHostId ?? undefined)
+  return bot ? <BotSoulMemoryForBot key={`${bot.hostId}:${bot.id}`} bot={bot} /> : null
 }

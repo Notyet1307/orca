@@ -106,13 +106,24 @@ export function NativeChatInlineEntityCode({
   const handleActivate = (): void => {
     switch (entity.kind) {
       case 'soul':
-        requestOpenAmpBotMemorySection('soul')
+        requestOpenAmpBotMemorySection('soul', {
+          botId: bot?.id ?? null,
+          botHostId: bot?.hostId ?? null
+        })
         return
       case 'memory':
-        requestOpenAmpBotMemorySection('memory')
+        requestOpenAmpBotMemorySection('memory', {
+          botId: bot?.id ?? null,
+          botHostId: bot?.hostId ?? null,
+          memorySubTab: 'facts'
+        })
         return
       case 'topic-file':
-        requestOpenAmpBotMemorySection('topics', entity.topicFile)
+        requestOpenAmpBotMemorySection('topics', {
+          botId: bot?.id ?? null,
+          botHostId: bot?.hostId ?? null,
+          topicFile: entity.topicFile
+        })
         return
       case 'project':
         openRepoWorkspaceFromBotChat(entity.repo)

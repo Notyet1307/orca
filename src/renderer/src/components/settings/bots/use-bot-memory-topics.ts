@@ -35,7 +35,7 @@ async function readTopics(home: BotHome): Promise<BotMemoryTopics> {
 }
 
 /** The listing, read on the bot's host when shown; null until it lands, and when it can't be read. */
-export function useBotMemoryTopics(listedHome: BotHome): BotMemoryTopics | null {
+export function useBotMemoryTopics(listedHome: BotHome, refreshKey = 0): BotMemoryTopics | null {
   const home = useStableBotHome(listedHome)
   const key = botHomeKey(home)
   const [read, setRead] = useState<{ key: string; topics: BotMemoryTopics | null }>(() => ({
@@ -56,7 +56,7 @@ export function useBotMemoryTopics(listedHome: BotHome): BotMemoryTopics | null 
     return () => {
       live = false
     }
-  }, [home, key])
+  }, [home, key, refreshKey])
   return read.key === key ? read.topics : (cache.get(key) ?? null)
 }
 

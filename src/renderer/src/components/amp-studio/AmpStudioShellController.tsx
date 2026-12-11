@@ -5,6 +5,7 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store'
+import { canonicalExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -16,6 +17,7 @@ import {
   AMP_BOT_MEMORY_SHORTCUT_BINDING,
   AMP_NEED_YOU_SHORTCUT_BINDING,
   AMP_RETURN_ORIGIN_SHORTCUT_BINDING,
+  computeAmpInitialResponsiveSidebarCollapse,
   computeAmpResponsiveSidebarCollapse,
   matchesAmpShortcut,
   type AmpResponsiveLatches
@@ -29,6 +31,111 @@ function nextMemorySection(
 ): (typeof MEMORY_SECTION_ORDER)[number] {
   const index = current ? MEMORY_SECTION_ORDER.indexOf(current) : -1
   return MEMORY_SECTION_ORDER[(index + 1) % MEMORY_SECTION_ORDER.length]
+}
+
+function setupAmpResponsiveSidebarObserver(): () => void {
+  if (
+    typeof window === 'undefined' ||
+    !Number.isFinite(window.innerWidth) ||
+    typeof useAppStore.subscribe !== 'function'
+  ) {
+    return () => {}
+  }
+  let prevWidth = window.innerWidth
+  let latches: AmpResponsiveLatches = {
+    autoCollapsedLeft: false,
+    autoCollapsedRight: false
+  }
+  let applyingResponsiveChange = false
+
+  const applyStep = (
+    state: ReturnType<typeof useAppStore.getState>,
+    nextSidebarOpen: boolean | undefined,
+    nextRightSidebarOpen: boolean | undefined
+  ): void => {
+    if (nextSidebarOpen === undefined && nextRightSidebarOpen === undefined) {
+      return
+    }
+    applyingResponsiveChange = true
+    try {
+      if (nextSidebarOpen !== undefined) {
+        state.setSidebarOpen(nextSidebarOpen)
+      }
+      if (nextRightSidebarOpen !== undefined) {
+        state.setRightSidebarOpen(nextRightSidebarOpen)
+      }
+    } finally {
+      applyingResponsiveChange = false
+    }
+  }
+
+  let initialCollapseApplied = false
+
+  const tryApplyInitialCollapse = (state: ReturnType<typeof useAppStore.getState>): void => {
+    if (initialCollapseApplied || !state.persistedUIReady || state.activeView !== 'terminal') {
+      return
+    }
+    initialCollapseApplied = true
+    const width = window.innerWidth
+    if (!Number.isFinite(width)) {
+      return
+    }
+    prevWidth = width
+    const initialStep = computeAmpInitialResponsiveSidebarCollapse(width, {
+      sidebarOpen: state.sidebarOpen,
+      rightSidebarOpen: state.rightSidebarOpen
+    })
+    latches = initialStep.latches
+    applyStep(state, initialStep.nextSidebarOpen, initialStep.nextRightSidebarOpen)
+  }
+
+  const unsubscribeStore = useAppStore.subscribe((state, prev) => {
+    if (applyingResponsiveChange) {
+      return
+    }
+    if (!initialCollapseApplied && state.persistedUIReady && state.activeView === 'terminal') {
+      tryApplyInitialCollapse(state)
+      return
+    }
+    if (state.sidebarOpen !== prev.sidebarOpen) {
+      latches = { ...latches, autoCollapsedLeft: false }
+    }
+    if (state.rightSidebarOpen !== prev.rightSidebarOpen) {
+      latches = { ...latches, autoCollapsedRight: false }
+    }
+  })
+
+  tryApplyInitialCollapse(useAppStore.getState())
+
+  const onResize = (): void => {
+    const nextWidth = window.innerWidth
+    if (!Number.isFinite(nextWidth) || nextWidth === prevWidth) {
+      return
+    }
+    const state = useAppStore.getState()
+    if (state.activeView !== 'terminal') {
+      prevWidth = nextWidth
+      return
+    }
+    const step = computeAmpResponsiveSidebarCollapse(
+      prevWidth,
+      nextWidth,
+      {
+        sidebarOpen: state.sidebarOpen,
+        rightSidebarOpen: state.rightSidebarOpen
+      },
+      latches
+    )
+    prevWidth = nextWidth
+    latches = step.latches
+    applyStep(state, step.nextSidebarOpen, step.nextRightSidebarOpen)
+  }
+
+  window.addEventListener('resize', onResize)
+  return () => {
+    unsubscribeStore()
+    window.removeEventListener('resize', onResize)
+  }
 }
 
 export function AmpStudioShellController(): null {
@@ -76,18 +183,31 @@ export function AmpStudioShellController(): null {
           return
         }
         const activePhysical = physicalWorkspaceOf(state.activeWorktreeId)
-        const onBotWorkspace = readBots().some(
+        const activeBot = readBots().find(
           (bot) => folderWorkspaceKey(bot.folderWorkspaceId) === activePhysical
         )
-        if (!onBotWorkspace) {
+        if (!activeBot) {
           return
         }
         event.preventDefault()
-        const currentSection = readLatestAmpMemoryFocusTarget()?.section
+        const latest = readLatestAmpMemoryFocusTarget()
+        const sameTarget =
+          latest &&
+          (!latest.botId || latest.botId === activeBot.id) &&
+          (!latest.botHostId ||
+            canonicalExecutionHostId(latest.botHostId) ===
+              canonicalExecutionHostId(activeBot.hostId))
+        const currentSection = sameTarget ? latest.section : undefined
         if (state.rightSidebarOpen && state.rightSidebarTab === 'bot-memory') {
-          requestOpenAmpBotMemorySection(nextMemorySection(currentSection ?? 'memory'))
+          requestOpenAmpBotMemorySection(nextMemorySection(currentSection ?? 'memory'), {
+            botId: activeBot.id,
+            botHostId: activeBot.hostId
+          })
         } else {
-          requestOpenAmpBotMemorySection(currentSection ?? 'memory')
+          requestOpenAmpBotMemorySection(currentSection ?? 'memory', {
+            botId: activeBot.id,
+            botHostId: activeBot.hostId
+          })
         }
       }
     }
@@ -96,76 +216,7 @@ export function AmpStudioShellController(): null {
     return () => removeAppKeyListener('keydown', onKeyDown)
   }, [])
 
-  useEffect(() => {
-    if (
-      typeof window === 'undefined' ||
-      !Number.isFinite(window.innerWidth) ||
-      typeof useAppStore.subscribe !== 'function'
-    ) {
-      return
-    }
-    let prevWidth = window.innerWidth
-    let latches: AmpResponsiveLatches = {
-      autoCollapsedLeft: false,
-      autoCollapsedRight: false
-    }
-    let applyingResponsiveChange = false
-
-    const unsubscribeStore = useAppStore.subscribe((state, prev) => {
-      if (applyingResponsiveChange) {
-        return
-      }
-      if (state.sidebarOpen !== prev.sidebarOpen) {
-        latches = { ...latches, autoCollapsedLeft: false }
-      }
-      if (state.rightSidebarOpen !== prev.rightSidebarOpen) {
-        latches = { ...latches, autoCollapsedRight: false }
-      }
-    })
-
-    const onResize = (): void => {
-      const nextWidth = window.innerWidth
-      if (!Number.isFinite(nextWidth) || nextWidth === prevWidth) {
-        return
-      }
-      const state = useAppStore.getState()
-      if (state.activeView !== 'terminal') {
-        prevWidth = nextWidth
-        return
-      }
-      const step = computeAmpResponsiveSidebarCollapse(
-        prevWidth,
-        nextWidth,
-        {
-          sidebarOpen: state.sidebarOpen,
-          rightSidebarOpen: state.rightSidebarOpen
-        },
-        latches
-      )
-      prevWidth = nextWidth
-      latches = step.latches
-
-      if (step.nextSidebarOpen !== undefined || step.nextRightSidebarOpen !== undefined) {
-        applyingResponsiveChange = true
-        try {
-          if (step.nextSidebarOpen !== undefined) {
-            state.setSidebarOpen(step.nextSidebarOpen)
-          }
-          if (step.nextRightSidebarOpen !== undefined) {
-            state.setRightSidebarOpen(step.nextRightSidebarOpen)
-          }
-        } finally {
-          applyingResponsiveChange = false
-        }
-      }
-    }
-
-    window.addEventListener('resize', onResize)
-    return () => {
-      unsubscribeStore()
-      window.removeEventListener('resize', onResize)
-    }
-  }, [])
+  useEffect(() => setupAmpResponsiveSidebarObserver(), [])
 
   return null
 }
