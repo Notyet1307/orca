@@ -67,9 +67,9 @@ export function SidebarSectionHeader({
     >
       <div
         className={cn(
-          'flex min-w-0 items-center gap-1',
+          'flex min-w-0 flex-1 items-center gap-1',
           // The fold button spans the free header width; group/section-header lets summaries react to it.
-          fold && 'group/section-header relative h-full flex-1'
+          fold && 'group/section-header relative h-full'
         )}
         data-sidebar-section={fold ? sectionId : undefined}
         data-contextual-tour-target={tourTarget}
@@ -103,7 +103,7 @@ export function SidebarSectionHeader({
         <span
           // Truncate localized titles because fixed-width actions cannot shrink inside the short header row.
           className={cn(
-            'min-w-0 truncate select-none pr-0.5 pl-2 text-xs font-semibold text-muted-foreground/80',
+            'min-w-0 truncate select-none pr-0.5 pl-2 text-xs font-medium text-muted-foreground',
             fold && 'pointer-events-none'
           )}
           data-sidebar-section-title={sectionId}
@@ -113,6 +113,10 @@ export function SidebarSectionHeader({
         {showChevron ? <SidebarSectionFoldChevron collapsed={fold.collapsed} /> : null}
         {titleAccessory}
         {summary}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none mr-1 ml-1.5 h-px min-w-2 flex-1 bg-worktree-sidebar-section-divider"
+        />
       </div>
       {actions == null ? null : <div className="flex shrink-0 items-center gap-1">{actions}</div>}
     </div>

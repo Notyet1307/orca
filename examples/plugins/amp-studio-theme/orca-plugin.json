@@ -1,0 +1,25 @@
+{
+  "manifestVersion": 2,
+  "id": "amp-studio-theme",
+  "name": "Amp Studio Theme",
+  "version": "0.1.0",
+  "description": "AMP-inspired stone-and-porcelain light and dark themes for Orca Studio.",
+  "engines": {
+    "orca": ">=1.4.246"
+  },
+  "execution": "data",
+  "contributes": {
+    "themes": [
+      {
+        "id": "amp-studio-light",
+        "title": "Amp Studio Light",
+        "path": "themes/amp-light.json"
+      },
+      {
+        "id": "amp-studio-dark",
+        "title": "Amp Studio Dark",
+        "path": "themes/amp-dark.json"
+      }
+    ]
+  }
+}

@@ -29,10 +29,10 @@ export const DEFAULT_TERMINAL_THEMES: TerminalThemeMap = {
   },
 
   'Builtin Tango Light': {
-    background: '#ffffff',
-    foreground: '#2e3434',
-    cursor: '#2e3434',
-    cursorAccent: '#ffffff',
+    background: '#fafaf8',
+    foreground: '#0b0d0b',
+    cursor: '#0b0d0b',
+    cursorAccent: '#fafaf8',
     selectionBackground: '#accef7',
     selectionForeground: '#2e3434',
     black: '#2e3436',

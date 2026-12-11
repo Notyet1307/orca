@@ -302,87 +302,92 @@
   /* The app-rail shell: header row, rail, list, right sidebar, gutter and status bar share the sidebar color;
      the workspace panel floats on it as a rounded card. */
   --shell-frame: var(--worktree-sidebar);
-  /* Matches the pane card radius so a pane in a card corner follows the same arc. */
-  --shell-card-radius: var(--radius-md);
+  /* AMP-inspired 12px porcelain sheet corners inside the stone shell frame. */
+  --shell-card-radius: 0.75rem;
   --shell-card-inset: 6px;
   --app-font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-sans: var(--app-font-family);
   --font-mono:
-    'SF Mono', SFMono-Regular, ui-monospace, 'Cascadia Code', Menlo, Consolas, 'Liberation Mono',
-    monospace;
+    'Berkeley Mono', 'SF Mono', SFMono-Regular, ui-monospace, 'Cascadia Code', Menlo, Consolas,
+    'Liberation Mono', monospace;
   --radius: 0.625rem;
-  --orca-security-background: #fff;
-  --orca-security-foreground: #0a0a0a;
-  --orca-security-card: #fff;
-  --orca-security-card-foreground: #0a0a0a;
-  --orca-security-popover: #fff;
-  --orca-security-popover-foreground: #0a0a0a;
-  --orca-security-primary: #171717;
-  --orca-security-primary-foreground: #fafafa;
-  --orca-security-secondary: #f5f5f5;
-  --orca-security-secondary-foreground: #171717;
-  --orca-security-muted: #f5f5f5;
-  --orca-security-muted-foreground: #696969;
-  --orca-security-accent: #f5f5f5;
-  --orca-security-accent-foreground: #171717;
-  --orca-security-border: #e5e5e5;
-  --orca-security-input: #e5e5e5;
-  --orca-security-ring: #a1a1a1;
-  --orca-security-floating-surface: rgba(255, 255, 255, 0.82);
-  --orca-security-dialog-surface: rgba(255, 255, 255, 0.96);
-  --background: #fff;
-  --editor-surface: #ffffff;
-  --foreground: #0a0a0a;
+  --orca-security-background: #fafaf8;
+  --orca-security-foreground: #0b0d0b;
+  --orca-security-card: #f4f4f2;
+  --orca-security-card-foreground: #0b0d0b;
+  --orca-security-popover: #fafaf8;
+  --orca-security-popover-foreground: #0b0d0b;
+  --orca-security-primary: #181a18;
+  --orca-security-primary-foreground: #fafaf8;
+  --orca-security-secondary: #eaeee8;
+  --orca-security-secondary-foreground: #0b0d0b;
+  --orca-security-muted: #eff1ed;
+  --orca-security-muted-foreground: #686c66;
+  --orca-security-accent: #dde0da;
+  --orca-security-accent-foreground: #0b0d0b;
+  --orca-security-border: #d8dbd5;
+  --orca-security-input: #d8dbd5;
+  --orca-security-ring: #8f938d;
+  --orca-security-floating-surface: rgba(250, 250, 248, 0.88);
+  --orca-security-dialog-surface: rgba(250, 250, 248, 0.96);
+  --background: #fafaf8;
+  --editor-surface: #fafaf8;
+  --foreground: #0b0d0b;
+  --chat-user-message: #eaeee8;
+  --chat-muted-foreground: #686c66;
+  --chat-code-block: #f3f4f1;
+  --chat-inline-code: #f1f2ee;
+  --chat-inline-code-border: #d7dad4;
   --chat-canvas-mix: 0%;
-  --chat-foreground-mix: 88%;
-  --chat-strong-mix: 98%;
+  --chat-foreground-mix: 92%;
+  --chat-strong-mix: 100%;
   --chat-faint-mix: 100%;
   --chat-hint-mix: 72%;
   --chat-user-mix: 4%;
-  --chat-user-border-mix: 7%;
-  --chat-code-mix: 2%;
+  --chat-user-border-mix: 8%;
+  --chat-code-mix: 2.5%;
   --chat-code-base: var(--chat-canvas);
   --chat-inline-code-mix: 4%;
   --chat-inline-code-base: var(--chat-canvas);
-  --chat-inline-code-border-mix: 9%;
-  --chat-composer-mix: 0%;
+  --chat-inline-code-border-mix: 10%;
+  --chat-composer-mix: 2%;
   --chat-composer-base: var(--chat-canvas);
-  --chat-composer-border-mix: 11%;
-  --chat-selection-mix: 30%;
-  --chat-content-max-width: 46rem;
+  --chat-composer-border-mix: 12%;
+  --chat-selection-mix: 26%;
+  --chat-content-max-width: 44rem;
   /* Why: unitless so each markdown surface multiplies it by its own font size; zoom keeps characters per line. */
-  --markdown-reading-measure-em: 60;
-  --card: #fff;
-  --card-foreground: #0a0a0a;
+  --markdown-reading-measure-em: 62;
+  --card: #f4f4f2;
+  --card-foreground: #0b0d0b;
   /* Why: another product's logo is drawn for a white backdrop in both themes. */
   --brand-mark: #fff;
-  --brand-mark-foreground: #0a0a0a;
+  --brand-mark-foreground: #0b0d0b;
   /* Why: Discord's mention chip tint and label, paired for contrast in both themes. */
   --discord-mention: rgb(88 101 242 / 0.12);
   --discord-mention-foreground: #4752c4;
-  --popover: #fff;
-  --popover-foreground: #0a0a0a;
+  --popover: #fafaf8;
+  --popover-foreground: #0b0d0b;
   /* Glass tints for menus and dialogs; a plugin theme replaces both with its --popover. */
-  --floating-surface: rgba(255, 255, 255, 0.82);
+  --floating-surface: rgba(250, 250, 248, 0.88);
   --dialog-surface: color-mix(in srgb, var(--background) 96%, transparent);
   /* Opaque rich-content popovers (Popover tone="panel"); an app theme replaces it with its --popover. */
-  --panel-surface: #fff;
+  --panel-surface: #fafaf8;
   /* Built-in floating outlines and menu separators; app themes override via --floating-border / --menu-separator. */
-  --floating-border-default: rgb(0 0 0 / 0.14);
-  --panel-border-default: rgb(0 0 0 / 0.22);
-  --menu-border-default: rgb(0 0 0 / 0.07);
-  --menu-separator-default: rgb(0 0 0 / 0.07);
-  --primary: #171717;
-  --primary-foreground: #fafafa;
-  --secondary: #f5f5f5;
-  --secondary-foreground: #171717;
-  --muted: #f5f5f5;
-  --muted-foreground: #696969;
-  --accent: #f5f5f5;
-  --accent-foreground: #171717;
-  --border: #e5e5e5;
-  --input: #e5e5e5;
-  --ring: #a1a1a1;
+  --floating-border-default: rgb(11 13 11 / 0.12);
+  --panel-border-default: rgb(11 13 11 / 0.16);
+  --menu-border-default: rgb(11 13 11 / 0.08);
+  --menu-separator-default: rgb(11 13 11 / 0.07);
+  --primary: #181a18;
+  --primary-foreground: #fafaf8;
+  --secondary: #eaeee8;
+  --secondary-foreground: #0b0d0b;
+  --muted: #eff1ed;
+  --muted-foreground: #686c66;
+  --accent: #dde0da;
+  --accent-foreground: #0b0d0b;
+  --border: #d8dbd5;
+  --input: #d8dbd5;
+  --ring: #8f938d;
   --terminal-pane-locate: var(--color-blue-600);
   --ai-action-accent: var(--color-violet-500);
   /* Use one question hue across surfaces, distinct from working-yellow. */
@@ -413,22 +418,24 @@
   --chart-3: var(--color-blue-600);
   --chart-4: var(--color-blue-700);
   --chart-5: var(--color-blue-800);
-  --worktree-sidebar: #f5f5f5;
-  --worktree-sidebar-foreground: #0a0a0a;
-  --worktree-sidebar-accent: #eaeaea;
-  --worktree-sidebar-accent-foreground: #171717;
-  --worktree-sidebar-border: #e5e5e5;
-  --worktree-sidebar-section-divider: #d4d4d8;
-  --worktree-sidebar-ring: #a1a1a1;
+  --worktree-sidebar: #eaece7;
+  --worktree-sidebar-foreground: #0b0d0b;
+  --worktree-sidebar-accent: #dde0da;
+  --worktree-sidebar-accent-foreground: #0b0d0b;
+  --worktree-sidebar-active: #dde0da;
+  --worktree-sidebar-active-border: transparent;
+  --worktree-sidebar-border: #d8dbd5;
+  --worktree-sidebar-section-divider: #cfd3cc;
+  --worktree-sidebar-ring: #8f938d;
   --sidebar-seam-border: none;
-  --sidebar: #fafafa;
-  --sidebar-foreground: #0a0a0a;
-  --sidebar-primary: #171717;
-  --sidebar-primary-foreground: #fafafa;
-  --sidebar-accent: #f5f5f5;
-  --sidebar-accent-foreground: #171717;
-  --sidebar-border: #e5e5e5;
-  --sidebar-ring: #a1a1a1;
+  --sidebar: #eaece7;
+  --sidebar-foreground: #0b0d0b;
+  --sidebar-primary: #181a18;
+  --sidebar-primary-foreground: #fafaf8;
+  --sidebar-accent: #dde0da;
+  --sidebar-accent-foreground: #0b0d0b;
+  --sidebar-border: #d8dbd5;
+  --sidebar-ring: #8f938d;
   --terminal-pane-title-on-dark-fg: rgb(255 255 255 / 0.49);
   --terminal-pane-title-on-dark-active-fg: rgb(255 255 255 / 0.58);
   --terminal-pane-title-on-dark-input-fg: rgb(255 255 255 / 0.7);
@@ -467,7 +474,7 @@
   --split-divider-hover-band-mix: 6%;
   /* `--tab-bar` and `--tab-inactive` are set only by themes; keep in sync with PLUGIN_APP_THEME_CSS_FALLBACKS. */
   /* Active tab pills mix `--foreground` into `--tab-bar`, else the pane surface the strip sits on; app themes lower the mix when needed (tab-contrast-mix.ts). */
-  --tab-contrast-mix: 14%;
+  --tab-contrast-mix: 8%;
   /* What the strip paints and the active pill mixes into: a theme's --tab-bar, else --background (pane surface).
      Plugin themes, whose tab text is validated over --card, set this to var(--tab-bar, var(--card)) (document-theme.ts). */
   --tab-active-base: var(--tab-bar, var(--background));
@@ -509,71 +516,76 @@
 }
 
 .dark {
-  --orca-security-background: #0a0a0a;
-  --orca-security-foreground: #f0f0f0;
-  --orca-security-card: #171717;
-  --orca-security-card-foreground: #f0f0f0;
-  --orca-security-popover: #171717;
-  --orca-security-popover-foreground: #f0f0f0;
-  --orca-security-primary: #e5e5e5;
-  --orca-security-primary-foreground: #171717;
-  --orca-security-secondary: #262626;
-  --orca-security-secondary-foreground: #f0f0f0;
-  --orca-security-muted: #262626;
-  --orca-security-muted-foreground: #acacac;
-  --orca-security-accent: #404040;
-  --orca-security-accent-foreground: #f0f0f0;
-  --orca-security-border: rgb(255 255 255 / 0.07);
-  --orca-security-input: rgb(255 255 255 / 0.15);
-  --orca-security-ring: #737373;
-  --orca-security-floating-surface: rgba(0, 0, 0, 0.72);
-  --orca-security-dialog-surface: rgba(23, 23, 23, 0.96);
-  --background: #0a0a0a;
-  --editor-surface: #1e1e1e;
-  --foreground: #f0f0f0;
-  --chat-canvas-mix: 5%;
-  --chat-foreground-mix: 88%;
+  --orca-security-background: #191c19;
+  --orca-security-foreground: #f2f5f1;
+  --orca-security-card: #202420;
+  --orca-security-card-foreground: #f2f5f1;
+  --orca-security-popover: #202420;
+  --orca-security-popover-foreground: #f2f5f1;
+  --orca-security-primary: #e6eae5;
+  --orca-security-primary-foreground: #121412;
+  --orca-security-secondary: #232a24;
+  --orca-security-secondary-foreground: #f2f5f1;
+  --orca-security-muted: #222622;
+  --orca-security-muted-foreground: #969b94;
+  --orca-security-accent: #262b26;
+  --orca-security-accent-foreground: #f2f5f1;
+  --orca-security-border: #2a2f2a;
+  --orca-security-input: #2f352f;
+  --orca-security-ring: #686c66;
+  --orca-security-floating-surface: rgba(18, 20, 18, 0.78);
+  --orca-security-dialog-surface: rgba(25, 28, 25, 0.96);
+  --background: #191c19;
+  --editor-surface: #191c19;
+  --foreground: #f2f5f1;
+  --chat-user-message: #232a24;
+  --chat-muted-foreground: #969b94;
+  --chat-code-block: #151815;
+  --chat-inline-code: #222622;
+  --chat-inline-code-border: #323832;
+  --chat-canvas-mix: 0%;
+  --chat-foreground-mix: 90%;
   --chat-strong-mix: 98%;
-  --chat-faint-mix: 83%;
+  --chat-faint-mix: 85%;
   --chat-hint-mix: 67%;
   --chat-user-mix: 7%;
-  --chat-user-border-mix: 6%;
+  --chat-user-border-mix: 8%;
   --chat-code-mix: 3.5%;
   --chat-code-base: transparent;
   --chat-inline-code-mix: 6%;
   --chat-inline-code-base: transparent;
-  --chat-inline-code-border-mix: 8%;
+  --chat-inline-code-border-mix: 9%;
   --chat-composer-mix: 4%;
   --chat-composer-base: transparent;
-  --chat-composer-border-mix: 9%;
-  --chat-selection-mix: 40%;
-  --chat-content-max-width: 46rem;
-  --card: #171717;
-  --card-foreground: #f0f0f0;
+  --chat-composer-border-mix: 10%;
+  --chat-selection-mix: 36%;
+  --chat-content-max-width: 44rem;
+  --card: #202420;
+  --card-foreground: #f2f5f1;
   --brand-mark: #fff;
-  --brand-mark-foreground: #0a0a0a;
+  --brand-mark-foreground: #0b0d0b;
   --discord-mention: rgb(88 101 242 / 0.2);
   --discord-mention-foreground: #a5b0ff;
-  --popover: #171717;
-  --popover-foreground: #f0f0f0;
-  --floating-surface: rgba(0, 0, 0, 0.72);
-  --dialog-surface: rgba(23, 23, 23, 0.96);
-  --panel-surface: rgb(31 31 35);
-  --floating-border-default: rgb(255 255 255 / 0.14);
-  --panel-border-default: rgb(255 255 255 / 0.22);
-  --menu-border-default: rgb(255 255 255 / 0.09);
-  --menu-separator-default: rgb(255 255 255 / 0.1);
-  --primary: #e5e5e5;
-  --primary-foreground: #171717;
-  --secondary: #262626;
-  --secondary-foreground: #f0f0f0;
-  --muted: #262626;
-  --muted-foreground: #acacac;
-  --accent: #404040;
-  --accent-foreground: #f0f0f0;
-  --border: rgb(255 255 255 / 0.07);
-  --input: rgb(255 255 255 / 0.15);
-  --ring: #737373;
+  --popover: #202420;
+  --popover-foreground: #f2f5f1;
+  --floating-surface: rgba(18, 20, 18, 0.78);
+  --dialog-surface: rgba(25, 28, 25, 0.96);
+  --panel-surface: #202420;
+  --floating-border-default: rgb(242 245 241 / 0.14);
+  --panel-border-default: rgb(242 245 241 / 0.2);
+  --menu-border-default: rgb(242 245 241 / 0.09);
+  --menu-separator-default: rgb(242 245 241 / 0.1);
+  --primary: #e6eae5;
+  --primary-foreground: #121412;
+  --secondary: #232a24;
+  --secondary-foreground: #f2f5f1;
+  --muted: #222622;
+  --muted-foreground: #969b94;
+  --accent: #262b26;
+  --accent-foreground: #f2f5f1;
+  --border: #2a2f2a;
+  --input: #2f352f;
+  --ring: #686c66;
   --terminal-pane-locate: var(--color-blue-400);
   --ai-action-accent: var(--color-violet-400);
   --agent-question: var(--color-orange-500);
@@ -591,25 +603,25 @@
   --chart-3: var(--color-blue-600);
   --chart-4: var(--color-blue-700);
   --chart-5: var(--color-blue-800);
-  /* Mirror light mode’s lifted worktree sidebar above the dark canvas. */
-  --worktree-sidebar: #2a2a2a;
-  --worktree-sidebar-foreground: #f0f0f0;
-  --worktree-sidebar-accent: #353535;
-  --worktree-sidebar-accent-foreground: #f0f0f0;
-  /* Match --border / --sidebar-border (7%) so the left sidebar's divider lines
-     aren't brighter than the rest of the UI in dark mode (#5906). */
-  --worktree-sidebar-border: rgb(255 255 255 / 0.07);
-  --worktree-sidebar-section-divider: rgb(255 255 255 / 0.14);
-  --worktree-sidebar-ring: #737373;
+  /* AMP Dark unified stone-moss outer frame surrounding the dark canvas card. */
+  --worktree-sidebar: #121412;
+  --worktree-sidebar-foreground: #f2f5f1;
+  --worktree-sidebar-accent: #222722;
+  --worktree-sidebar-accent-foreground: #f2f5f1;
+  --worktree-sidebar-active: #262b26;
+  --worktree-sidebar-active-border: transparent;
+  --worktree-sidebar-border: #242924;
+  --worktree-sidebar-section-divider: #2c322c;
+  --worktree-sidebar-ring: #686c66;
   --sidebar-seam-border: none;
-  --sidebar: #171717;
-  --sidebar-foreground: #f0f0f0;
-  --sidebar-primary: #1447e6;
-  --sidebar-primary-foreground: #f0f0f0;
-  --sidebar-accent: #262626;
-  --sidebar-accent-foreground: #f0f0f0;
-  --sidebar-border: rgb(255 255 255 / 0.07);
-  --sidebar-ring: #525252;
+  --sidebar: #121412;
+  --sidebar-foreground: #f2f5f1;
+  --sidebar-primary: #e6eae5;
+  --sidebar-primary-foreground: #121412;
+  --sidebar-accent: #222722;
+  --sidebar-accent-foreground: #f2f5f1;
+  --sidebar-border: #242924;
+  --sidebar-ring: #686c66;
   --terminal-pane-title-on-dark-fg: rgb(255 255 255 / 0.49);
   --terminal-pane-title-on-dark-active-fg: rgb(255 255 255 / 0.58);
   --terminal-pane-title-on-dark-input-fg: rgb(255 255 255 / 0.7);
@@ -696,9 +708,9 @@
   /* Keep in step with accentInkHex (src/shared/color/accent-ink.ts): white reads better on this accent. */
   --theme-accent-foreground: #fafafa;
   --callout-important: #8250df;
-  --git-decoration-added: #587c0c;
-  --git-decoration-modified: #895503;
-  --git-decoration-deleted: #ad0707;
+  --git-decoration-added: #247a4d;
+  --git-decoration-modified: #b8741a;
+  --git-decoration-deleted: #c43b31;
   --git-decoration-renamed: #007acc;
   --git-decoration-untracked: #007100;
   --git-decoration-copied: #007acc;
@@ -736,9 +748,9 @@
   /* Keep in step with accentInkHex (src/shared/color/accent-ink.ts): near-black reads better on this accent. */
   --theme-accent-foreground: #171717;
   --callout-important: #ab7df8;
-  --git-decoration-added: #81b88b;
-  --git-decoration-modified: #e2c08d;
-  --git-decoration-deleted: #c74e39;
+  --git-decoration-added: #4cc38a;
+  --git-decoration-modified: #e5a93b;
+  --git-decoration-deleted: #f26d63;
   --git-decoration-renamed: #73c991;
   --git-decoration-untracked: #73c991;
   --git-decoration-copied: #73c991;
@@ -1989,8 +2001,9 @@ body[data-modal-overlay-open]
   background-color: transparent;
 }
 
-/* The open sidebar reaches the window's right edge instead of sitting inside the frame's right inset. */
+/* The open sidebar reaches the window's right edge while keeping a clean frame inset beside the rounded canvas card. */
 [data-shell-card] [data-right-sidebar-open] {
+  margin-left: var(--shell-card-inset);
   margin-right: calc(-1 * var(--shell-card-inset));
 }
 
@@ -2346,10 +2359,9 @@ html.native-shell .app-layout {
   transform: translateX(-50%);
 }
 
-/* The open right sidebar draws a 1px seam on its panel column's left edge (the container's first child). It uses the
-   section-divider color: --sidebar-border (7% white in dark) disappears against the frame. */
+/* AMP Quiet Chrome: the rounded center canvas card frames itself; the right inspector sits borderless on the stone frame. */
 [data-shell-card] [data-right-sidebar-open] > :first-child {
-  border-left: 1px solid var(--worktree-sidebar-section-divider);
+  border-left: none;
 }
 
 /* The right sidebar handle sits on that 1px left border; center the band on the line. */

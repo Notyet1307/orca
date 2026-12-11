@@ -206,8 +206,8 @@ export function AppWorkspaceShell(props: {
   // With a docked rail and collapsed sidebar, keep the top 36px on the frame so traffic lights and left controls
   // never cross the card edge; the rounded card starts cleanly below the header row.
   const cardBelowHeader = layout.appRailWidth > 0 && layout.leftTitlebarChromeLayout.isFloating
-  // Keep the workspace panel flush against the open right sidebar's 1px seam instead of separating them.
-  const connectedToRightSidebar = layout.showRightSidebarControls && layout.rightSidebarOpen
+  // AMP Quiet Chrome: keep the rounded porcelain canvas card intact when the right inspector opens on the stone frame.
+  const connectedToRightSidebar = false
 
   return (
     // Avoid active-worktree reset keys that remount whole surfaces during wake.
