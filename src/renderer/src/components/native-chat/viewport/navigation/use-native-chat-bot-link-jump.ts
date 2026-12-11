@@ -7,8 +7,7 @@ import {
 } from '@/lib/agent-session/open/bot-link-item-target'
 import type { HistoryJumpResult, NativeChatHistoryJumpTarget } from './use-native-chat-history-jump'
 
-/** Opens the message a bot link names once this chat is shown and read: its row, or the live end
- *  when the link names none. */
+/** Opens the message a bot link names once this chat is shown and read. */
 export function useNativeChatBotLinkJump({
   isVisible,
   ready,
@@ -43,10 +42,15 @@ export function useNativeChatBotLinkJump({
   useEffect(() => {
     if (linkTarget) {
       beginNavigation()
+      const topFallback = linkTarget.fallback === 'top'
       const itemId = linkTarget.itemId
       if (itemId === undefined) {
         consumeBotLinkItem(linkTarget)
-        scrollToBottom()
+        if (topFallback) {
+          startHistoryJump({ kind: 'top' })
+        } else {
+          scrollToBottom()
+        }
         return
       }
       startHistoryJump({ kind: 'item', id: itemId }, (result) => {
@@ -55,8 +59,12 @@ export function useNativeChatBotLinkJump({
         }
         consumeBotLinkItem(linkTarget)
         if (result === 'missing' || result === 'failed') {
-          releaseHistory()
-          scrollToBottom()
+          if (topFallback) {
+            startHistoryJump({ kind: 'top' })
+          } else {
+            releaseHistory()
+            scrollToBottom()
+          }
           toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
         }
       })

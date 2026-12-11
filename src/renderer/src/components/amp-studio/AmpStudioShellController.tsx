@@ -5,6 +5,7 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store'
+import { canonicalExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { findBotByWorkspace } from '../bots/bot-workspace'
 import {
   matchesAmpMemoryFocusTarget,
@@ -133,13 +134,14 @@ export function AmpStudioShellController(): null {
       const state = useAppStore.getState()
 
       if (matchesAmpShortcut(AMP_RETURN_ORIGIN_SHORTCUT_BINDING, event)) {
+        const activeHostId = canonicalExecutionHostId(state.activeWorkspaceExecutionHostId)
         if (
           state.activeView === 'terminal' &&
           state.activeWorktreeId &&
-          readAmpNavigationOrigin(state.activeWorktreeId)
+          readAmpNavigationOrigin(state.activeWorktreeId, activeHostId)
         ) {
           event.preventDefault()
-          returnToAmpNavigationOrigin(state.activeWorktreeId)
+          returnToAmpNavigationOrigin(state.activeWorktreeId, activeHostId)
         }
         return
       }

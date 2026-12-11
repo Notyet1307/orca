@@ -7,11 +7,12 @@ import type { NativeChatOlderPageResult } from '../history/native-chat-paginatio
 /** Bound runaway paging beyond any expected session size. */
 export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
 
-/** A rail pick, or the subagent a view shows, whose spawn may sit in older history. */
+/** A rail pick, a transcript-top jump, or the subagent a view shows, whose target may sit in older history. */
 export type NativeChatHistoryJumpTarget =
   | { kind: 'rail'; id: string }
   /** `budget` counts down the older pages it may read, shared by every try; spent, it is `missing`. */
   | { kind: 'item'; id: string; offset?: number; budget?: { pages: number } }
+  | { kind: 'top'; atStart?: boolean }
   | { kind: 'subagent'; agentId: string }
 
 /** What the committed transcript can do for a target now; `failed` means a page could not load, so a retry may reach it. */
@@ -107,6 +108,11 @@ export function useNativeChatHistoryJump({
           pages >= NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES ||
           (budget !== undefined && budget.pages <= 0)
         ) {
+          if (target.kind === 'top') {
+            return committedRef.current.step({ kind: 'top', atStart: true }) === 'landed'
+              ? 'landed'
+              : 'missing'
+          }
           return 'missing'
         }
         if (budget) {
@@ -120,10 +126,21 @@ export function useNativeChatHistoryJump({
           // Nothing was read; the retry gets the page back.
           budget.pages += 1
         }
-        if (result === 'superseded' || result === 'failed') {
+        if (result === 'superseded') {
+          return result
+        }
+        if (result === 'failed') {
+          if (target.kind === 'top') {
+            committedRef.current.step({ kind: 'top', atStart: true })
+          }
           return result
         }
         if (result !== 'applied') {
+          if (target.kind === 'top') {
+            return committedRef.current.step({ kind: 'top', atStart: true }) === 'landed'
+              ? 'landed'
+              : 'missing'
+          }
           return 'missing'
         }
         await nextCommit(signal)

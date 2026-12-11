@@ -36,7 +36,9 @@ export function revealWorkerPane(
   paneKey: string | null,
   hostId?: `runtime:${string}`
 ): void {
-  captureCurrentBotOriginForTargetWorkspace(workspaceId)
+  captureCurrentBotOriginForTargetWorkspace(workspaceId, {
+    targetHostId: hostId ?? LOCAL_EXECUTION_HOST_ID
+  })
   const pane = paneKey ? parsePaneKey(paneKey) : null
   if (pane) {
     revealTerminalPane({
@@ -83,7 +85,10 @@ function revealWorkspaceOfGoneTerminal(worker: OpenableWorker, target: RuntimeCl
  *  a terminal that is gone for good (its workspace removed, say) shows the conversation's log instead,
  *  and with no log to show, the worker's workspace. */
 export function openOrchestrationWorker(worker: OpenableWorker, target: RuntimeClientTarget): void {
-  captureCurrentBotOriginForTargetWorkspace(worker.worktreeId)
+  captureCurrentBotOriginForTargetWorkspace(worker.worktreeId, {
+    targetHostId:
+      target.kind === 'environment' ? `runtime:${target.environmentId}` : LOCAL_EXECUTION_HOST_ID
+  })
   if (worker.chatSessionId && worker.worktreeId) {
     void activateAiVaultStructuredSession(
       { structuredSession: { workspaceId: worker.worktreeId, sessionId: worker.chatSessionId } },

@@ -2,6 +2,7 @@ import { ArrowLeft, X } from 'lucide-react'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import { AMP_RETURN_ORIGIN_SHORTCUT_BINDING, getAmpShortcutKeys } from './amp-studio-shortcuts'
 import { useAmpStudioZhPatch } from './amp-studio-zh'
 import {
@@ -23,7 +24,8 @@ export function AmpOriginBackChip({
 }): React.JSX.Element | null {
   useAmpStudioZhPatch()
   const t = useTranslate()
-  const origin = useAmpNavigationOrigin(worktreeId)
+  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
+  const origin = useAmpNavigationOrigin(worktreeId, activeHostId)
   if (!show || !origin) {
     return null
   }
@@ -42,7 +44,7 @@ export function AmpOriginBackChip({
         <TooltipTrigger asChild>
           <button
             type="button"
-            onClick={() => returnToAmpNavigationOrigin(worktreeId)}
+            onClick={() => returnToAmpNavigationOrigin(worktreeId, activeHostId)}
             className="inline-flex h-6 max-w-44 items-center gap-1 rounded-l-md pr-1.5 pl-2 font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             <ArrowLeft className="size-3.5 shrink-0" />
@@ -64,7 +66,7 @@ export function AmpOriginBackChip({
       <button
         type="button"
         aria-label={dismissLabel}
-        onClick={() => clearAmpNavigationOrigin(worktreeId)}
+        onClick={() => clearAmpNavigationOrigin(worktreeId, activeHostId)}
         className="inline-flex h-6 w-5 items-center justify-center rounded-r-md text-muted-foreground/70 opacity-0 transition-opacity group-hover/origin:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <X className="size-3" />
