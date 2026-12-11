@@ -8,6 +8,7 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import type { AppState } from '@/store/types'
 import BotActivityPanel from '@/components/bots/BotActivityPanel'
 import BotChatsPanel from '@/components/bots/BotChatsPanel'
+import BotSoulMemoryPanel from '@/components/amp-studio/BotSoulMemoryPanel'
 import { getTopActivityBarLayout } from '@/components/right-sidebar/activity-bar/activity-bar-overflow'
 import { useMeasuredWidth } from '@/components/right-sidebar/layout/right-sidebar-measured-width'
 import { measureTabTitle } from '@/components/right-sidebar/right-sidebar-tab-title-width'
@@ -227,7 +228,13 @@ export function BotPanelFrame(): React.JSX.Element {
           <SidebarToggleIcon side="right" size={16} />
         </span>
       </div>
-      {tab === 'bot-chats' ? <BotChatsPanel /> : <BotActivityPanel />}
+      {tab === 'bot-chats' ? (
+        <BotChatsPanel />
+      ) : tab === 'bot-memory' ? (
+        <BotSoulMemoryPanel />
+      ) : (
+        <BotActivityPanel />
+      )}
     </div>
   )
 }

@@ -34029,5 +34029,21 @@
       "switchedTitle": "Profile switched",
       "movedTitle": "Project moved"
     }
+  },
+  "ampStudio": {
+    "memory": {
+      "distillSoulDraft": "Distill the standing role rules or workflow boundaries agreed in this topic into SOUL.md, and briefly summarize what changed.",
+      "distillTopicFileDraft": "Distill the conclusions from this topic into memory/{{file}}, and briefly summarize what changed.",
+      "distillMemoryDraft": "Distill the key decisions and reusable facts from this topic into MEMORY.md (or a dedicated memory/<topic>.md file), and briefly summarize what changed.",
+      "distillFromTopic": "Distill topic",
+      "distillFromChat": "Distill",
+      "topicsTab": "Topics",
+      "distillTooltip": "Prepare a prompt in the active topic composer to distill conclusions into memory",
+      "sharedReadOnly": "Soul and memory files belong to this bot's owner and can only be edited on the owner's Orca.",
+      "viewInline": "View",
+      "loadingTopics": "Loading topic files…",
+      "noTopics": "No topic files in memory/ yet. Ask the bot in a topic chat to distill notes into memory/<topic>.md.",
+      "refresh": "Refresh"
+    }
   }
 }

@@ -81,6 +81,7 @@ export function normalizeRightSidebarTab(tab: unknown): PersistedState['ui']['ri
     tab === 'checks' ||
     tab === 'ports' ||
     tab === 'bot-activity' ||
+    tab === 'bot-memory' ||
     tab === 'bot-automations' ||
     tab === 'bot-connectors' ||
     tab === 'bot-chats' ||

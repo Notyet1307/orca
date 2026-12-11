@@ -1,5 +1,6 @@
 import {
   Activity,
+  BookOpen,
   Files,
   GitBranch,
   House,
@@ -66,6 +67,22 @@ export function getDefaultRightSidebarActivityItems({
         : {})
     },
     {
+      id: 'bot-memory',
+      icon: BookOpen,
+      title: t('settings.bots.memory', 'Memory'),
+      shortcut: '',
+      botPageOnly: true,
+      labeledTab: isBot
+    },
+    {
+      id: 'bot-chats',
+      icon: MessagesSquare,
+      title: t('bots.chats.title', 'Chats'),
+      shortcut: '',
+      botPageOnly: true,
+      labeledTab: isBot
+    },
+    {
       id: 'bot-connectors',
       icon: Plug,
       title: t('bots.connectors.tab', 'Connectors'),
@@ -81,14 +98,6 @@ export function getDefaultRightSidebarActivityItems({
             })
           }
         : {})
-    },
-    {
-      id: 'bot-chats',
-      icon: MessagesSquare,
-      title: t('bots.chats.title', 'Chats'),
-      shortcut: '',
-      botPageOnly: true,
-      labeledTab: isBot
     },
     ...(showsPeopleTab
       ? [

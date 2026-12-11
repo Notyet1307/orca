@@ -17,11 +17,13 @@ const SOUL_FILE = 'SOUL.md'
 /** SOUL.md editorial document card: Read preview by default, Edit saves on blur and close. */
 export function BotSoulEditor({
   file,
+  fileName = SOUL_FILE,
   label,
   onOpenAsFile,
   defaultMode
 }: {
   file: BotHomeFile & { disk: string }
+  fileName?: string
   label: string
   onOpenAsFile?: () => void
   defaultMode?: 'read' | 'edit'
@@ -80,7 +82,7 @@ export function BotSoulEditor({
           let theirs = false
           const mine = await confirm({
             title: t('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
-              file: SOUL_FILE
+              file: fileName
             }),
             description: t(
               'bots.settingsView.soulLeaveDescription',
@@ -111,7 +113,7 @@ export function BotSoulEditor({
     <div className="flex min-h-0 flex-1 flex-col gap-2.5">
       {changedOnDisk ? (
         <BotFileChangedNotice
-          fileName={SOUL_FILE}
+          fileName={fileName}
           actions={
             <>
               <Button
@@ -147,7 +149,7 @@ export function BotSoulEditor({
       >
         <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3">
           <div className="flex min-w-0 items-center gap-2">
-            <code className="truncate font-mono text-xs text-foreground/85">{SOUL_FILE}</code>
+            <code className="truncate font-mono text-xs text-foreground/85">{fileName}</code>
             <span className="inline-flex shrink-0 items-center gap-1 text-2xs text-muted-foreground">
               {saving !== null ? (
                 <>
