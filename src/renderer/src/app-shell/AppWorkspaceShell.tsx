@@ -25,6 +25,7 @@ import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
+import { AmpStudioShellController } from '../components/amp-studio/AmpStudioShellController'
 
 // Skips the shell render each workspace switch causes; its props only change on toggle.
 const MemoFloatingTerminalToggleButton = memo(FloatingTerminalToggleButton)
@@ -360,6 +361,7 @@ export function AppWorkspaceShell(props: {
             <RightSidebar />
           </RecoverableRenderErrorBoundary>
         ) : null}
+        <AmpStudioShellController />
         {/* Why: outside the content column so the parked launcher stays above the right sidebar too. */}
         {floatingWorkspace.showToggleButton && !capturingPluginShot ? (
           <MemoFloatingTerminalToggleButton

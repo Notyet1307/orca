@@ -37,6 +37,7 @@ import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import { SidebarSectionDragOverlay } from './SidebarSectionDragOverlay'
+import { AmpSidebarNeedYouRow } from '../amp-studio/AmpSidebarNeedYouRow'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
@@ -334,6 +335,7 @@ function Sidebar({
                 }}
               >
                 <SidebarContentViewport>
+                  {activityInbox ? <AmpSidebarNeedYouRow /> : null}
                   {/* The inbox lists only what needs you; workspace search stays with Workspaces. */}
                   {activityInbox && sidebarBody === 'agents' ? null : <SidebarNav />}
                   {projectsFirst ? [projectsSection, botsSection] : [botsSection, projectsSection]}

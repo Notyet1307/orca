@@ -84,7 +84,7 @@ function isChildWorkerThread(thread: AgentPaneThread): boolean {
  * never lights for a row the list leaves out (or misses one it lists). Only the current turn counts.
  */
 // 'failed' is an outcome the list keeps even for a bot: a failure is something only you can fix.
-function paneAttention(
+export function paneAttention(
   entry: AgentStatusEntry,
   mutedAt: number,
   now: number

@@ -34048,6 +34048,17 @@
     "nav": {
       "returnTooltip": "Return to {{target}}",
       "dismissOrigin": "Dismiss return link"
+    },
+    "needYou": {
+      "baseLabel": "Need You",
+      "zeroCount": "0 Need You",
+      "activeCount": "{{n}} Need You",
+      "partialCount": "{{n}}+ Need You",
+      "pendingBadge": "Pending",
+      "offlineBadge": "Offline",
+      "ariaPendingSync": "{{label}} (pending initial sync)",
+      "ariaOffline": "{{label}} (remote host offline, pending sync)",
+      "ariaOfflineHost": "{{label}} ({{host}} offline, pending sync)"
     }
   }
 }

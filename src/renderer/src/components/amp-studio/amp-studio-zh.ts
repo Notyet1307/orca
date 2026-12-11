@@ -23,6 +23,17 @@ const AMP_STUDIO_ZH_RESOURCES = {
     nav: {
       dismissOrigin: '关闭返回链接',
       returnTooltip: '返回「{{target}}」'
+    },
+    needYou: {
+      activeCount: '{{n}} 项待处理',
+      ariaOffline: '{{label}}（远端主机离线，待同步）',
+      ariaOfflineHost: '{{label}}（{{host}} 离线，待同步）',
+      ariaPendingSync: '{{label}}（等待首次同步）',
+      baseLabel: '待处理',
+      offlineBadge: '离线',
+      partialCount: '{{n}}+ 项待处理',
+      pendingBadge: '待同步',
+      zeroCount: '无待处理'
     }
   }
 } as const

@@ -1,6 +1,8 @@
 import { ArrowLeft, X } from 'lucide-react'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { AMP_RETURN_ORIGIN_SHORTCUT_BINDING, getAmpShortcutKeys } from './amp-studio-shortcuts'
 import { useAmpStudioZhPatch } from './amp-studio-zh'
 import {
   clearAmpNavigationOrigin,
@@ -48,7 +50,14 @@ export function AmpOriginBackChip({
           </button>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="start" sideOffset={4}>
-          {tooltipText}
+          <span className="inline-flex items-center gap-1.5">
+            <span>{tooltipText}</span>
+            <ShortcutKeyCombo
+              keys={getAmpShortcutKeys(AMP_RETURN_ORIGIN_SHORTCUT_BINDING)}
+              size="compact"
+              onFill
+            />
+          </span>
         </TooltipContent>
       </Tooltip>
 
