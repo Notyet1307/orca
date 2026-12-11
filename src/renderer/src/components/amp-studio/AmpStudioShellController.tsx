@@ -16,7 +16,6 @@ import {
   AMP_BOT_MEMORY_SHORTCUT_BINDING,
   AMP_NEED_YOU_SHORTCUT_BINDING,
   AMP_RETURN_ORIGIN_SHORTCUT_BINDING,
-  computeAmpInitialResponsiveSidebarCollapse,
   computeAmpResponsiveSidebarCollapse,
   matchesAmpShortcut,
   type AmpResponsiveLatches
@@ -40,72 +39,12 @@ function setupAmpResponsiveSidebarObserver(): () => void {
   ) {
     return () => {}
   }
-  let lastAppliedWidth = window.innerWidth
+  let prevWidth = window.innerWidth
   let latches: AmpResponsiveLatches = {
     autoCollapsedLeft: false,
     autoCollapsedRight: false
   }
   let applyingResponsiveChange = false
-
-  const applyStep = (
-    state: ReturnType<typeof useAppStore.getState>,
-    nextSidebarOpen: boolean | undefined,
-    nextRightSidebarOpen: boolean | undefined
-  ): void => {
-    if (nextSidebarOpen === undefined && nextRightSidebarOpen === undefined) {
-      return
-    }
-    applyingResponsiveChange = true
-    try {
-      if (nextSidebarOpen !== undefined) {
-        state.setSidebarOpen(nextSidebarOpen)
-      }
-      if (nextRightSidebarOpen !== undefined) {
-        state.setRightSidebarOpen(nextRightSidebarOpen)
-      }
-    } finally {
-      applyingResponsiveChange = false
-    }
-  }
-
-  let initialCollapseApplied = false
-
-  const tryApplyInitialCollapse = (state: ReturnType<typeof useAppStore.getState>): void => {
-    if (initialCollapseApplied || !state.persistedUIReady || state.activeView !== 'terminal') {
-      return
-    }
-    const width = window.innerWidth
-    if (!Number.isFinite(width)) {
-      return
-    }
-    initialCollapseApplied = true
-    lastAppliedWidth = width
-    const initialStep = computeAmpInitialResponsiveSidebarCollapse(width, {
-      sidebarOpen: state.sidebarOpen,
-      rightSidebarOpen: state.rightSidebarOpen
-    })
-    latches = initialStep.latches
-    applyStep(state, initialStep.nextSidebarOpen, initialStep.nextRightSidebarOpen)
-  }
-
-  const reconcileWidth = (state: ReturnType<typeof useAppStore.getState>): void => {
-    const nextWidth = window.innerWidth
-    if (!Number.isFinite(nextWidth) || nextWidth === lastAppliedWidth) {
-      return
-    }
-    const step = computeAmpResponsiveSidebarCollapse(
-      lastAppliedWidth,
-      nextWidth,
-      {
-        sidebarOpen: state.sidebarOpen,
-        rightSidebarOpen: state.rightSidebarOpen
-      },
-      latches
-    )
-    lastAppliedWidth = nextWidth
-    latches = step.latches
-    applyStep(state, step.nextSidebarOpen, step.nextRightSidebarOpen)
-  }
 
   const unsubscribeStore = useAppStore.subscribe((state, prev) => {
     if (applyingResponsiveChange) {
@@ -117,30 +56,43 @@ function setupAmpResponsiveSidebarObserver(): () => void {
     if (state.rightSidebarOpen !== prev.rightSidebarOpen) {
       latches = { ...latches, autoCollapsedRight: false }
     }
-    if (!state.persistedUIReady || state.activeView !== 'terminal') {
-      return
-    }
-    if (!initialCollapseApplied) {
-      tryApplyInitialCollapse(state)
-      return
-    }
-    if (prev.activeView !== 'terminal') {
-      reconcileWidth(state)
-    }
   })
 
-  tryApplyInitialCollapse(useAppStore.getState())
-
   const onResize = (): void => {
+    const nextWidth = window.innerWidth
+    if (!Number.isFinite(nextWidth) || nextWidth === prevWidth) {
+      return
+    }
     const state = useAppStore.getState()
-    if (!state.persistedUIReady || state.activeView !== 'terminal') {
+    if (state.activeView !== 'terminal') {
+      prevWidth = nextWidth
       return
     }
-    if (!initialCollapseApplied) {
-      tryApplyInitialCollapse(state)
-      return
+    const step = computeAmpResponsiveSidebarCollapse(
+      prevWidth,
+      nextWidth,
+      {
+        sidebarOpen: state.sidebarOpen,
+        rightSidebarOpen: state.rightSidebarOpen
+      },
+      latches
+    )
+    prevWidth = nextWidth
+    latches = step.latches
+
+    if (step.nextSidebarOpen !== undefined || step.nextRightSidebarOpen !== undefined) {
+      applyingResponsiveChange = true
+      try {
+        if (step.nextSidebarOpen !== undefined) {
+          state.setSidebarOpen(step.nextSidebarOpen)
+        }
+        if (step.nextRightSidebarOpen !== undefined) {
+          state.setRightSidebarOpen(step.nextRightSidebarOpen)
+        }
+      } finally {
+        applyingResponsiveChange = false
+      }
     }
-    reconcileWidth(state)
   }
 
   window.addEventListener('resize', onResize)
