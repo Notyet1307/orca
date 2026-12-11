@@ -25,11 +25,16 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import { resolveWorkspaceAgent } from '../../../../shared/bots/workspace-agent-resolution'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import {
+  OWNER_VIEW_ACCOUNT,
+  personWorkspaceKey
+} from '../../../../shared/workspace/identity/person-workspace-key'
 import { teammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
+  activeTopicOwnerAccountId,
   buildRepoLookup,
   buildTopicLookup,
   findWorktreeByExactBranch,
@@ -510,10 +515,10 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     }
   })
 
-  it('selects paired SSH worktrees via runtimeOwnerEnvironmentId while preserving SSH execution host on open', () => {
+  it('activates paired SSH worktrees via logical runtime owner even when sharing id and ssh host with direct SSH, and fails closed on refused activation', () => {
     const pairedSshRepo: Repo = {
       id: 'api',
-      path: '/remote/api',
+      path: '/srv/api',
       displayName: 'Hub SSH API',
       badgeColor: '#2b7cb8',
       addedAt: 1,
@@ -523,7 +528,7 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     }
     const directSshRepo: Repo = {
       id: 'api',
-      path: '/direct/api',
+      path: '/srv/api',
       displayName: 'Direct SSH API',
       badgeColor: '#247a4d',
       addedAt: 2,
@@ -531,9 +536,9 @@ describe('AMP Studio navigation origin and identity invariants', () => {
       connectionId: 'dev'
     }
     const pairedSshWt = makeWorktree({
-      id: 'api::/remote/api',
+      id: 'api::/srv/api',
       repoId: 'api',
-      path: '/remote/api',
+      path: '/srv/api',
       branch: 'refs/heads/main',
       isMainWorktree: true,
       displayName: 'main',
@@ -541,9 +546,9 @@ describe('AMP Studio navigation origin and identity invariants', () => {
       runtimeOwnerEnvironmentId: 'hub'
     })
     const directSshWt = makeWorktree({
-      id: 'api::/direct/api',
+      id: 'api::/srv/api',
       repoId: 'api',
-      path: '/direct/api',
+      path: '/srv/api',
       branch: 'refs/heads/main',
       isMainWorktree: true,
       displayName: 'main',
@@ -560,10 +565,25 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     ])
 
     setupBotNavigationHarness()
-    useAppStore.setState({ repos, worktreesByRepo })
-    expect(openRepoWorkspaceFromBotChat(pairedSshRepo)).toBe(true)
+    useAppStore.setState({ repos, worktreesByRepo, detectedWorktreesByRepo: {} })
+    expect(openRepoWorkspaceFromBotChat(pairedSshRepo, { messageItemId: 'msg-hub' })).toBe(true)
     expect(useAppStore.getState().activeWorktreeId).toBe(pairedSshWt.id)
-    expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('ssh:dev')
+    expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('runtime:hub')
+    expect(useAppStore.getState().getKnownWorktreeById(pairedSshWt.id, 'runtime:hub')).toBe(
+      pairedSshWt
+    )
+    expect(readAmpNavigationOrigin(pairedSshWt.id, 'runtime:hub')?.originMessageItemId).toBe(
+      'msg-hub'
+    )
+    expect(readAmpNavigationOrigin(pairedSshWt.id, 'ssh:dev')).toBeNull()
+
+    expect(returnToAmpNavigationOrigin(pairedSshWt.id, 'runtime:hub')).toBe(true)
+    expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
+
+    // Ambiguous direct SSH twin without detected fallback is refused by activation and records no origin.
+    expect(openRepoWorkspaceFromBotChat(directSshRepo, { messageItemId: 'msg-direct' })).toBe(false)
+    expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
+    expect(readAmpNavigationOrigin(directSshWt.id, 'ssh:dev')).toBeNull()
   })
 
   it('scopes navigation origins by canonical host, prioritizes preferredHostIds, and indexes displayName before path tail', () => {
@@ -637,7 +657,7 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     expect(lookup.get('core')).toBe(wslTwin)
   })
 
-  it('indexes only side chats as inline topics, excluding automation runs and other people home chats', () => {
+  it('scopes inline topics to the active workspace person and drops ambiguous same-owner titles', () => {
     const automationRun: BotChatTreeChat = {
       ...sideTopicChat,
       chatId: 'auto-run-1',
@@ -652,17 +672,66 @@ describe('AMP Studio navigation origin and identity invariants', () => {
       origin: 'side',
       homeOf: 'Lin'
     }
-    const matchingSideTopic: BotChatTreeChat = {
+    const aliceRelease: BotChatTreeChat = {
       ...sideTopicChat,
-      chatId: 'side-nightly',
-      title: 'Nightly build',
+      chatId: 'alice-release',
+      title: 'Release',
+      origin: 'side',
+      person: { accountId: 'acct-alice', name: 'Alice' }
+    }
+    const ownerRelease: BotChatTreeChat = {
+      ...sideTopicChat,
+      chatId: 'owner-release',
+      title: 'Release',
       origin: 'side'
     }
+    const ownerDup1: BotChatTreeChat = {
+      ...sideTopicChat,
+      chatId: 'owner-dup-1',
+      title: 'Triage',
+      origin: 'side'
+    }
+    const ownerDup2: BotChatTreeChat = {
+      ...sideTopicChat,
+      chatId: 'owner-dup-2',
+      title: 'triage',
+      origin: 'side'
+    }
+
+    const chats = [automationRun, otherPersonHome, aliceRelease, ownerRelease, ownerDup1, ownerDup2]
     expect(buildTopicLookup([automationRun, otherPersonHome]).size).toBe(0)
-    expect(
-      buildTopicLookup([automationRun, otherPersonHome, matchingSideTopic]).get('nightly build')
-        ?.chatId
-    ).toBe('side-nightly')
+
+    const ownerAccount = activeTopicOwnerAccountId(resolveWorkspaceAgent([bot], botWorktreeId))
+    expect(ownerAccount).toBe(OWNER_VIEW_ACCOUNT)
+    const ownerLookup = buildTopicLookup(chats, ownerAccount)
+    expect(ownerLookup.get('release')?.chatId).toBe('owner-release')
+    expect(ownerLookup.get('triage')).toBeUndefined()
+
+    const aliceWorkspaceKey = personWorkspaceKey({
+      folderWorkspaceId: bot.folderWorkspaceId,
+      botId: bot.id,
+      accountId: 'acct-alice'
+    })
+    expect(activeTopicOwnerAccountId(resolveWorkspaceAgent([bot], aliceWorkspaceKey))).toBe(
+      'acct-alice'
+    )
+    expect(buildTopicLookup(chats, 'acct-alice').get('release')?.chatId).toBe('alice-release')
+
+    const aliceBotCopy = {
+      ...bot,
+      shareViewer: { accountId: 'acct-alice', ownerName: 'Owner', teammates: [] }
+    }
+    expect(activeTopicOwnerAccountId(resolveWorkspaceAgent([aliceBotCopy], botWorktreeId))).toBe(
+      'acct-alice'
+    )
+    const ownerViewKey = personWorkspaceKey({
+      folderWorkspaceId: bot.folderWorkspaceId,
+      botId: bot.id,
+      accountId: OWNER_VIEW_ACCOUNT
+    })
+    expect(activeTopicOwnerAccountId(resolveWorkspaceAgent([aliceBotCopy], ownerViewKey))).toBe(
+      OWNER_VIEW_ACCOUNT
+    )
   })
 
   it('resolves explicit <repo>:<branch> refs by exact case-sensitive git branch without displayName shadowing', () => {

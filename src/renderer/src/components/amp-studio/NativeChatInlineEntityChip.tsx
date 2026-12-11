@@ -7,14 +7,16 @@ import { useAppStore } from '@/store'
 import { useRepos } from '@/store/repos/use-repository-catalog'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import type { WorkspaceAgentContext } from '../../../../shared/bots/workspace-agent-resolution'
 import {
   canonicalExecutionHostId,
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { OWNER_VIEW_ACCOUNT } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { useBotForWorkspace } from '../bots/bot-workspace'
+import { useWorkspaceAgent } from '../bots/bot-workspace'
 import { requestOpenAmpBotMemorySection } from './amp-memory-focus-intent'
 import {
   openRepoWorkspaceFromBotChat,
@@ -66,18 +68,42 @@ export function buildRepoLookup(
   return map
 }
 
+export function activeTopicOwnerAccountId(
+  workspaceAgent: Pick<WorkspaceAgentContext, 'agent' | 'person'> | null
+): string {
+  if (!workspaceAgent) {
+    return OWNER_VIEW_ACCOUNT
+  }
+  if (workspaceAgent.person !== 'owner') {
+    return workspaceAgent.person.accountId
+  }
+  return workspaceAgent.agent.shareViewer?.accountId ?? OWNER_VIEW_ACCOUNT
+}
+
 export function buildTopicLookup(
-  chats: readonly BotChatTreeChat[]
+  chats: readonly BotChatTreeChat[],
+  ownerAccountId: string = OWNER_VIEW_ACCOUNT
 ): ReadonlyMap<string, BotChatTreeChat> {
   const map = new Map<string, BotChatTreeChat>()
+  const ambiguous = new Set<string>()
   for (const chat of chats) {
     if (chat.origin !== 'side' || chat.run || chat.homeOf !== undefined) {
       continue
     }
-    const key = chat.title.trim().toLowerCase()
-    if (key.length >= 2 && !map.has(key)) {
-      map.set(key, chat)
+    const chatOwnerAccountId = chat.person?.accountId ?? OWNER_VIEW_ACCOUNT
+    if (chatOwnerAccountId !== ownerAccountId) {
+      continue
     }
+    const key = chat.title.trim().toLowerCase()
+    if (key.length < 2 || ambiguous.has(key)) {
+      continue
+    }
+    if (map.has(key)) {
+      map.delete(key)
+      ambiguous.add(key)
+      continue
+    }
+    map.set(key, chat)
   }
   return map
 }
@@ -211,7 +237,8 @@ export function NativeChatInlineEntityCode({
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
   const activeRepoId = useAppStore((s) => s.activeRepoId)
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
-  const bot = useBotForWorkspace(activeWorktreeId, activeHostId ?? undefined)
+  const workspaceAgent = useWorkspaceAgent(activeWorktreeId, activeHostId ?? undefined)
+  const bot = workspaceAgent?.agent ?? null
   const { chats } = useBotOwnChatTree(bot)
   const repos = useRepos()
   const preferredHostId = bot?.hostId ?? activeHostId
@@ -219,7 +246,11 @@ export function NativeChatInlineEntityCode({
     () => buildRepoLookup(repos, preferredHostId),
     [repos, preferredHostId]
   )
-  const topicsByTitle = useMemo(() => buildTopicLookup(chats), [chats])
+  const topicOwnerAccountId = activeTopicOwnerAccountId(workspaceAgent)
+  const topicsByTitle = useMemo(
+    () => buildTopicLookup(chats, topicOwnerAccountId),
+    [chats, topicOwnerAccountId]
+  )
 
   const inlineText = className ? null : extractSingleLineCodeText(children)
   const entity = inlineText

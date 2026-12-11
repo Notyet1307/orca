@@ -7,7 +7,6 @@ import {
 } from '@/lib/agent-session/open/bot-link-item-target'
 import type { HistoryJumpResult, NativeChatHistoryJumpTarget } from './use-native-chat-history-jump'
 
-/** Opens the message a bot link names once this chat is shown and read. */
 export function useNativeChatBotLinkJump({
   isVisible,
   ready,

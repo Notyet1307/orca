@@ -13,6 +13,7 @@ import {
   canonicalExecutionHostId,
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
@@ -101,8 +102,7 @@ export function resetAllAmpNavigationOrigins(): void {
   }
 }
 
-/** Captures the active Bot conversation/topic before jumping into a project or worker workspace. */
-export function captureCurrentBotOriginForTargetWorkspace(
+function buildCurrentBotOriginForTargetWorkspace(
   targetWorktreeId: string | null | undefined,
   options?: { messageItemId?: string | null; targetHostId?: string | null }
 ): AmpNavigationOrigin | null {
@@ -146,7 +146,7 @@ export function captureCurrentBotOriginForTargetWorkspace(
       ? resolveMessageItemIdFromElement(document.activeElement)
       : null)
 
-  const origin: AmpNavigationOrigin = {
+  return {
     botId: bot.id,
     botName: bot.name,
     botHostId: catalogHostId,
@@ -159,7 +159,21 @@ export function captureCurrentBotOriginForTargetWorkspace(
     topicLabel: isSideTopic && rawLabel ? rawLabel : null,
     recordedAt: Date.now()
   }
-  originsByTargetWorkspace.set(originTargetKey(targetWorktreeId, targetHostId), origin)
+}
+
+/** Captures the active Bot conversation/topic before jumping into a project or worker workspace. */
+export function captureCurrentBotOriginForTargetWorkspace(
+  targetWorktreeId: string | null | undefined,
+  options?: { messageItemId?: string | null; targetHostId?: string | null }
+): AmpNavigationOrigin | null {
+  if (!targetWorktreeId) {
+    return null
+  }
+  const origin = buildCurrentBotOriginForTargetWorkspace(targetWorktreeId, options)
+  if (!origin) {
+    return null
+  }
+  originsByTargetWorkspace.set(originTargetKey(targetWorktreeId, options?.targetHostId), origin)
   notifyListeners()
   return origin
 }
@@ -239,7 +253,10 @@ export function openRepoWorkspaceFromBotChat(
   if (!target) {
     return false
   }
-  const hostId = getWorktreeExecutionHostId(target, repo)
+  const runtimeOwner = target.runtimeOwnerEnvironmentId?.trim() || null
+  const hostId: ExecutionHostId = runtimeOwner
+    ? toRuntimeExecutionHostId(runtimeOwner)
+    : getWorktreeExecutionHostId(target, repo)
   const targetHostCanonical = canonicalExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   const currentActive = state.activeWorktreeId
   const activeHostId = canonicalExecutionHostId(state.activeWorkspaceExecutionHostId)
@@ -250,11 +267,21 @@ export function openRepoWorkspaceFromBotChat(
     return false
   }
 
-  captureCurrentBotOriginForTargetWorkspace(target.id, {
+  const origin = buildCurrentBotOriginForTargetWorkspace(target.id, {
     messageItemId: options?.messageItemId ?? null,
     targetHostId: hostId
   })
-  activateAndRevealWorktree(target.id, { executionHostId: hostId })
+  const opened = activateAndRevealWorktree(target.id, {
+    executionHostId: hostId,
+    ...(runtimeOwner ? { runtimeEnvironmentId: runtimeOwner } : {})
+  })
+  if (!opened) {
+    return false
+  }
+  if (origin) {
+    originsByTargetWorkspace.set(originTargetKey(target.id, hostId), origin)
+    notifyListeners()
+  }
 
   const nextState = useAppStore.getState()
   if (nextState.rightSidebarOpen) {
