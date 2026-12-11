@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -31,6 +31,10 @@ import { useBotHome } from '../settings/bots/use-bot-home-file'
 import { useBotMemoryTopicCount } from '../settings/bots/use-bot-memory-topics'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotTopicFilesView, BotTopicQuickLinks } from './BotTopicFilesView'
+import {
+  readLatestAmpMemoryFocusTarget,
+  subscribeAmpMemoryFocusIntent
+} from './amp-memory-focus-intent'
 import { useAmpStudioZhPatch } from './amp-studio-zh'
 
 export type MemorySectionTab = 'memory' | 'soul' | 'topics'
@@ -79,9 +83,25 @@ function BotSoulMemoryTabs({
 }): React.JSX.Element {
   const t = useTranslate()
   const guards = useMemo(() => createBotSettingsLeaveGuards(), [])
-  const [section, setSection] = useState<MemorySectionTab>(defaultSection)
-  const [selectedTopic, setSelectedTopic] = useState<string | null>(null)
+  const [section, setSection] = useState<MemorySectionTab>(() => {
+    const initial = readLatestAmpMemoryFocusTarget()
+    return defaultSection ?? initial?.section ?? 'memory'
+  })
+  const [selectedTopic, setSelectedTopic] = useState<string | null>(
+    () => readLatestAmpMemoryFocusTarget()?.topicFile ?? null
+  )
   const [topicsRefreshTick, setTopicsRefreshTick] = useState(0)
+
+  useEffect(
+    () =>
+      subscribeAmpMemoryFocusIntent((target) => {
+        if (target.topicFile) {
+          setSelectedTopic(target.topicFile)
+        }
+        setSection(target.section)
+      }),
+    []
+  )
 
   const topicCount = useBotMemoryTopicCount(home)
   const focusedChatTab = useAppStore((s) => selectFocusedChatTab(s, s.activeWorktreeId))

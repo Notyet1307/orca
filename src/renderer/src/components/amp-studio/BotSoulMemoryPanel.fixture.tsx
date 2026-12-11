@@ -8,8 +8,13 @@ import {
 } from '../../component-fixtures/fixture-bot-panel'
 import { subscribeThroughCall } from '../../component-fixtures/fixture-runtime-subscribe'
 import { stubUsageLimitFeed } from '../../component-fixtures/fixture-usage-limit-feed'
+import { setRendererUiLanguage } from '@/i18n/i18n'
+import { NativeChatMarkdown } from '../native-chat/markdown/NativeChatMarkdown'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
+import { AmpOriginBackChip } from './AmpOriginBackChip'
+import { ensureAmpStudioZhResources } from './amp-studio-zh'
 import { BotSoulMemoryForBot, type MemorySectionTab } from './BotSoulMemoryPanel'
+import { captureCurrentBotOriginForTargetWorkspace } from './navigation-origin'
 
 const bot = { ...fixtureCos, name: '架构与规划师' }
 
@@ -115,4 +120,54 @@ export const topicsTab = defineFixture({
   store: memoryPageStore,
   setup: setupMemoryStubs,
   render: () => <SectionPreview section="topics" />
+})
+
+const SAMPLE_PROJECT_WT = 'repo-scroll::/Users/yang/Developer/scroll-video-lab'
+
+export const chineseM3Overview = defineFixture({
+  width: 760,
+  store: {
+    ...memoryPageStore,
+    repos: [
+      {
+        id: 'repo-scroll',
+        path: '/Users/yang/Developer/scroll-video-lab',
+        displayName: 'scroll-video-lab',
+        badgeColor: '#247a4d',
+        addedAt: 1,
+        kind: 'git'
+      }
+    ]
+  },
+  setup: async () => {
+    setupMemoryStubs()
+    await setRendererUiLanguage('zh')
+    ensureAmpStudioZhResources()
+    captureCurrentBotOriginForTargetWorkspace(SAMPLE_PROJECT_WT)
+  },
+  render: () => (
+    <ConfirmationDialogProvider>
+      <div className="flex flex-col gap-3 bg-background p-4">
+        <div className="flex h-9 items-center rounded-lg border border-border bg-sidebar px-2">
+          <AmpOriginBackChip worktreeId={SAMPLE_PROJECT_WT} show />
+          <span className="ml-2 rounded-md bg-background px-2.5 py-1 text-xs font-medium text-foreground">
+            scroll-video-lab
+          </span>
+        </div>
+        <div className="grid grid-cols-[1fr_340px] gap-4">
+          <div className="native-chat-appearance rounded-xl border border-border bg-background p-4 text-sm text-chat-foreground">
+            <NativeChatMarkdown
+              variant="document"
+              content={
+                '已将架构约束写入 `MEMORY.md` 与专题文档 `memory/e2ee-boundary.md`，并维护长期职责 `SOUL.md`。\n\n项目仓库 `scroll-video-lab` 已就绪，普通标识符 `pnpm check:changed` 保持原样。'
+              }
+            />
+          </div>
+          <div className="flex min-h-[460px] flex-col rounded-xl border border-border bg-sidebar">
+            <BotSoulMemoryForBot bot={bot} />
+          </div>
+        </div>
+      </div>
+    </ConfirmationDialogProvider>
+  )
 })

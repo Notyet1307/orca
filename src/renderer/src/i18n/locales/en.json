@@ -34044,6 +34044,10 @@
       "loadingTopics": "Loading topic files…",
       "noTopics": "No topic files in memory/ yet. Ask the bot in a topic chat to distill notes into memory/<topic>.md.",
       "refresh": "Refresh"
+    },
+    "nav": {
+      "returnTooltip": "Return to {{target}}",
+      "dismissOrigin": "Dismiss return link"
     }
   }
 }

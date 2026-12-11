@@ -50,6 +50,7 @@ import {
 import type { SlackPeople } from '../../../../../shared/connectors/slack-message-markup'
 import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
+import { NativeChatInlineEntityCode } from '@/components/amp-studio/NativeChatInlineEntityChip'
 import './native-chat-markdown.css'
 
 /** Existing words stay opaque when a reply first starts growing. */
@@ -230,7 +231,9 @@ function createNativeChatImageExtension(
         }
       : {}),
     components: {
-      ...(documentVariant ? NATIVE_CHAT_TEXT_BLOCK_COMPONENTS : {}),
+      ...(documentVariant
+        ? { ...NATIVE_CHAT_TEXT_BLOCK_COMPONENTS, code: NativeChatInlineEntityCode }
+        : {}),
       ...base.components,
       img: ({ src, alt }) =>
         renderImages ? (

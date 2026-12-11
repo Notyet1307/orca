@@ -19,6 +19,10 @@ const AMP_STUDIO_ZH_RESOURCES = {
       sharedReadOnly: 'Soul 与记忆文档归该 Bot 创建者所有，仅可在创建者的 Orca 上编辑。',
       topicsTab: '主题',
       viewInline: '查看'
+    },
+    nav: {
+      dismissOrigin: '关闭返回链接',
+      returnTooltip: '返回「{{target}}」'
     }
   }
 } as const

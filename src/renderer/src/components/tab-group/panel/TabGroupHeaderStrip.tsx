@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { useAppStore } from '../../../store/index'
+import { AmpOriginBackChip } from '../../amp-studio/AmpOriginBackChip'
 import TabBar from '../../tab-bar/TabBar'
 import { TabGroupStripActions } from './TabGroupStripActions'
 import { useTabGroupWorkspaceModel } from '../workspace-model/useTabGroupWorkspaceModel'
@@ -110,6 +111,10 @@ export function TabGroupHeaderStrip({
       >
         {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
         <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center">
+          <AmpOriginBackChip
+            worktreeId={worktreeId}
+            show={!hasSplitGroups || ownsClientHostedRows}
+          />
           <div className="min-w-10 flex-1 h-full">
             <TabBar
               tabs={terminalTabs}

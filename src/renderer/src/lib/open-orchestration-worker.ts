@@ -28,6 +28,7 @@ import {
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
+import { captureCurrentBotOriginForTargetWorkspace } from '@/components/amp-studio/navigation-origin'
 
 /** Opens a worker's workspace on its own pane; `hostId` names a paired computer's workspace. */
 export function revealWorkerPane(
@@ -35,6 +36,7 @@ export function revealWorkerPane(
   paneKey: string | null,
   hostId?: `runtime:${string}`
 ): void {
+  captureCurrentBotOriginForTargetWorkspace(workspaceId)
   const pane = paneKey ? parsePaneKey(paneKey) : null
   if (pane) {
     revealTerminalPane({
@@ -81,6 +83,7 @@ function revealWorkspaceOfGoneTerminal(worker: OpenableWorker, target: RuntimeCl
  *  a terminal that is gone for good (its workspace removed, say) shows the conversation's log instead,
  *  and with no log to show, the worker's workspace. */
 export function openOrchestrationWorker(worker: OpenableWorker, target: RuntimeClientTarget): void {
+  captureCurrentBotOriginForTargetWorkspace(worker.worktreeId)
   if (worker.chatSessionId && worker.worktreeId) {
     void activateAiVaultStructuredSession(
       { structuredSession: { workspaceId: worker.worktreeId, sessionId: worker.chatSessionId } },
