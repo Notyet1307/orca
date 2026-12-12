@@ -1,161 +1,628 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { useRef, useState } from 'react'
+import { cleanup, render, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubBots } from '@/component-fixtures/fixture-bots'
 import { fixtureCos } from '@/component-fixtures/fixture-bot-panel'
-import { TooltipProvider } from '@/components/ui/tooltip'
+import { subscribeThroughCall } from '@/component-fixtures/fixture-runtime-subscribe'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
 } from '@/components/native-chat/drafts/native-chat-draft-views'
+import type { NativeChatMessageSlot } from '@/components/native-chat/conversation/slots/native-chat-transcript-slots'
+import {
+  useNativeChatNavigation,
+  useNativeChatNavigationRequest
+} from '@/components/native-chat/viewport/navigation/use-native-chat-transcript-navigation'
+import {
+  targetBotLinkItem,
+  useBotLinkItemTarget
+} from '@/lib/agent-session/open/bot-link-item-target'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import { resolveWorkspaceAgent } from '../../../../shared/bots/workspace-agent-resolution'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import {
+  OWNER_VIEW_ACCOUNT,
+  personWorkspaceKey
+} from '../../../../shared/workspace/identity/person-workspace-key'
+import { teammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { AmpOriginBackChip } from './AmpOriginBackChip'
-import { NativeChatInlineEntityCode } from './NativeChatInlineEntityChip'
-import { readLatestAmpMemoryFocusTarget } from './amp-memory-focus-intent'
-import { readAmpNavigationOrigin, resetAllAmpNavigationOrigins } from './navigation-origin'
+import {
+  activeTopicOwnerAccountId,
+  buildRepoLookup,
+  buildTopicLookup,
+  findWorktreeByExactBranch,
+  resolveInlineEntity
+} from './NativeChatInlineEntityChip'
+import { resetAmpMemoryFocusTarget } from './amp-memory-focus-intent'
+import {
+  captureCurrentBotOriginForTargetWorkspace,
+  clearAmpNavigationOrigin,
+  openRepoRegistrationFromBotChat,
+  openRepoWorkspaceFromBotChat,
+  readAmpNavigationOrigin,
+  resetAllAmpNavigationOrigins,
+  resolveMessageItemIdFromElement,
+  resolveRepoRegistrationForHost,
+  returnToAmpNavigationOrigin,
+  selectWorktreesForRepoRegistration
+} from './navigation-origin'
 
 const bot = { ...fixtureCos, name: '工程小管家' }
 const botWorktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
 const topicASessionId = 'sess-topic-a'
 const topicATabId = structuredAgentSessionTabId(topicASessionId)
+const topicBSessionId = 'sess-topic-b'
 
-const sampleRepo: Repo = {
-  id: 'repo-scroll-lab',
-  path: '/Users/test/Developer/scroll-video-lab',
-  displayName: 'scroll-video-lab',
+const makeRepo = (overrides: Partial<Repo> & Pick<Repo, 'id' | 'path' | 'displayName'>): Repo => ({
   badgeColor: '#247a4d',
   addedAt: 1,
-  kind: 'git'
+  kind: 'git',
+  ...overrides
+})
+
+const makeMainWt = (
+  repo: Pick<Repo, 'id' | 'path'>,
+  overrides: Partial<Parameters<typeof makeWorktree>[0]> = {}
+) =>
+  makeWorktree({
+    id: `${repo.id}::${repo.path}`,
+    repoId: repo.id,
+    path: repo.path,
+    branch: 'refs/heads/main',
+    isMainWorktree: true,
+    displayName: 'main',
+    ...overrides
+  })
+
+const sampleRepo: Repo = makeRepo({
+  id: 'repo-scroll-lab',
+  path: '/Users/test/Developer/scroll-video-lab',
+  displayName: 'scroll-video-lab'
+})
+
+const sampleWorktree = makeMainWt(sampleRepo, { branch: 'main' })
+const makePersonKey = (accountId: string) =>
+  personWorkspaceKey({ folderWorkspaceId: bot.folderWorkspaceId, botId: bot.id, accountId })
+
+const featureWorktree = makeMainWt(
+  { id: sampleRepo.id, path: '/Users/test/orca/workspaces/scroll-video-lab/feat-polish' },
+  { branch: 'refs/heads/feat/polish', isMainWorktree: false, displayName: 'feat-polish' }
+)
+
+const makeTopicChat = (overrides: Partial<BotChatTreeChat> = {}): BotChatTreeChat => ({
+  chatId: topicBSessionId,
+  title: '协议重构讨论',
+  origin: 'side',
+  live: 'idle',
+  lastActiveAt: 100,
+  unread: false,
+  closed: false,
+  running: [],
+  runningTotal: 0,
+  finished: [],
+  finishedTotal: 0,
+  failedTotal: 0,
+  ...overrides
+})
+const sideTopicChat = makeTopicChat()
+
+function setWorktreeChatTabs(
+  worktreeId: string,
+  groupId: string,
+  entries: readonly [sessionId: string, label: string][],
+  executionHostId?: `runtime:${string}`
+): void {
+  const tabs = entries.map(([entityId, label], sortOrder) => ({
+    id: structuredAgentSessionTabId(entityId),
+    entityId,
+    groupId,
+    worktreeId,
+    ...(executionHostId ? { executionHostId } : {}),
+    contentType: 'agent-session' as const,
+    label,
+    customLabel: null,
+    color: null,
+    sortOrder,
+    createdAt: sortOrder + 1,
+    agentSessionAgent: 'claude' as const
+  }))
+  const s = useAppStore.getState()
+  useAppStore.setState({
+    groupsByWorktree: {
+      ...s.groupsByWorktree,
+      [worktreeId]: [
+        {
+          id: groupId,
+          worktreeId,
+          activeTabId: tabs[0]?.id ?? null,
+          tabOrder: tabs.map((t) => t.id)
+        }
+      ]
+    },
+    activeGroupIdByWorktree: { ...s.activeGroupIdByWorktree, [worktreeId]: groupId },
+    unifiedTabsByWorktree: { ...s.unifiedTabsByWorktree, [worktreeId]: tabs }
+  })
 }
 
-const sampleWorktree = makeWorktree({
-  id: 'repo-scroll-lab::/Users/test/Developer/scroll-video-lab',
-  repoId: sampleRepo.id,
-  path: sampleRepo.path,
-  branch: 'main',
-  isMainWorktree: true,
-  displayName: 'main'
-})
+function setupBotNavigationHarness(): void {
+  const existingApi: unknown = Reflect.get(window, 'api')
+  Reflect.set(window, 'api', {
+    ...(typeof existingApi === 'object' && existingApi !== null ? existingApi : {}),
+    ui: { set: async () => {} },
+    gh: { enqueuePRRefresh: async () => {} },
+    runtime: { subscribe: subscribeThroughCall }
+  })
+  stubBots([bot], undefined, {
+    results: {
+      'bots.chatTree': { chats: [sideTopicChat], workspaceChats: {} },
+      'bots.chats.seen': {}
+    }
+  })
+  writeNativeChatDraftCache(
+    structuredAgentSessionDraftScopeKey(topicASessionId),
+    '待补充的验收备注草稿'
+  )
+  useAppStore.setState({
+    activeView: 'terminal',
+    activeWorktreeId: botWorktreeId,
+    activeWorkspaceKey: botWorktreeId,
+    activeWorkspaceExecutionHostId: 'local',
+    activeRepoId: null,
+    rightSidebarOpen: true,
+    rightSidebarTab: 'bot-activity',
+    repos: [sampleRepo],
+    worktreesByRepo: { [sampleRepo.id]: [sampleWorktree, featureWorktree] },
+    folderWorkspaces: [
+      makeFolderWorkspace({
+        id: bot.folderWorkspaceId,
+        projectGroupId: 'bots',
+        name: bot.name,
+        folderPath: `/Users/test/.orca/bots/${bot.folder}`
+      })
+    ]
+  })
+  setWorktreeChatTabs(botWorktreeId, 'g-bot', [
+    [topicASessionId, '建仓与流水线方案'],
+    [topicBSessionId, '协议重构讨论']
+  ])
+}
 
 afterEach(() => {
   cleanup()
   resetAllAmpNavigationOrigins()
+  resetAmpMemoryFocusTarget()
+  useBotLinkItemTarget.setState({ target: null, prompt: null })
   writeNativeChatDraftCache(structuredAgentSessionDraftScopeKey(topicASessionId), '')
 })
 
-describe('AMP Studio inline entity chips and precise topic return origin', () => {
-  it('routes memory chips inline and jumps from a Bot topic into a project workspace and back without losing draft', () => {
-    const existingApi: unknown = Reflect.get(window, 'api')
-    const apiHost: Record<string, unknown> =
-      typeof existingApi === 'object' && existingApi !== null ? { ...existingApi } : {}
-    Reflect.set(window, 'api', apiHost)
-    Reflect.set(window.api, 'ui', { set: async () => {} })
-    Reflect.set(window.api, 'gh', { enqueuePRRefresh: async () => {} })
-    stubBots([bot])
-    writeNativeChatDraftCache(
-      structuredAgentSessionDraftScopeKey(topicASessionId),
-      '待补充的验收备注草稿'
-    )
+describe('AMP Studio navigation origin and identity invariants', () => {
+  it('captures and restores owner and teammate logical workspace, host, session, message anchor, and draft', () => {
+    setupBotNavigationHarness()
 
-    useAppStore.setState({
-      activeWorktreeId: botWorktreeId,
-      activeWorkspaceKey: botWorktreeId,
-      activeRepoId: null,
-      rightSidebarOpen: true,
-      rightSidebarTab: 'bot-activity',
-      repos: [sampleRepo],
-      worktreesByRepo: { [sampleRepo.id]: [sampleWorktree] },
-      folderWorkspaces: [
-        makeFolderWorkspace({
-          id: bot.folderWorkspaceId,
-          projectGroupId: 'bots',
-          name: bot.name,
-          folderPath: `/Users/test/.orca/bots/${bot.folder}`
-        })
-      ],
-      groupsByWorktree: {
-        [botWorktreeId]: [
-          {
-            id: 'g-bot',
-            worktreeId: botWorktreeId,
-            activeTabId: topicATabId,
-            tabOrder: [topicATabId]
-          }
-        ]
-      },
-      activeGroupIdByWorktree: { [botWorktreeId]: 'g-bot' },
-      unifiedTabsByWorktree: {
-        [botWorktreeId]: [
-          {
-            id: topicATabId,
-            entityId: topicASessionId,
-            groupId: 'g-bot',
-            worktreeId: botWorktreeId,
-            contentType: 'agent-session',
-            label: '建仓与流水线方案',
-            customLabel: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1,
-            agentSessionAgent: 'claude'
-          }
-        ]
-      }
-    })
+    const anchorParent = document.createElement('div')
+    anchorParent.dataset.nativeChatFindEntry = 'msg-42'
+    const anchorLeaf = document.createElement('span')
+    anchorParent.appendChild(anchorLeaf)
+    expect(resolveMessageItemIdFromElement(anchorLeaf)).toBe('msg-42')
 
-    render(
-      <TooltipProvider>
-        <div>
-          <NativeChatInlineEntityCode>memory/cloud-ledgers.md</NativeChatInlineEntityCode>
-          <NativeChatInlineEntityCode>scroll-video-lab</NativeChatInlineEntityCode>
-          <NativeChatInlineEntityCode>plain_identifier</NativeChatInlineEntityCode>
-        </div>
-      </TooltipProvider>
-    )
-
-    // Plain identifiers stay plain <code>, not buttons
-    expect(screen.queryByRole('button', { name: 'plain_identifier' })).toBeNull()
-
-    // Clicking memory/<topic>.md switches the right sidebar to bot-memory -> topics -> cloud-ledgers.md
-    fireEvent.click(screen.getByRole('button', { name: 'memory/cloud-ledgers.md' }))
-    expect(useAppStore.getState().rightSidebarTab).toBe('bot-memory')
-    expect(readLatestAmpMemoryFocusTarget()).toMatchObject({
-      section: 'topics',
-      topicFile: 'cloud-ledgers.md'
-    })
-
-    // Clicking the project chip jumps to the project's workspace, records the exact originating Bot topic, and opens Source Control
-    fireEvent.click(screen.getByRole('button', { name: 'scroll-video-lab' }))
+    expect(openRepoWorkspaceFromBotChat(sampleRepo, { messageItemId: 'msg-42' })).toBe(true)
     expect(useAppStore.getState().activeWorktreeId).toBe(sampleWorktree.id)
-    expect(useAppStore.getState().rightSidebarTab).toBe('source-control')
-
-    const origin = readAmpNavigationOrigin(sampleWorktree.id)
-    expect(origin).toMatchObject({
-      botName: '工程小管家',
+    expect(readAmpNavigationOrigin(sampleWorktree.id, 'local')).toMatchObject({
       originWorktreeId: botWorktreeId,
+      originHostId: 'local',
       originSessionId: topicASessionId,
+      originTabId: topicATabId,
+      originMessageItemId: 'msg-42',
       topicLabel: '建仓与流水线方案'
     })
 
-    // Render the top-bar return chip inside the target project workspace and click back
-    const backView = render(
-      <TooltipProvider>
-        <AmpOriginBackChip worktreeId={sampleWorktree.id} show />
-      </TooltipProvider>
-    )
-    const backBtn = backView.getByRole('button', { name: /工程小管家 · 建仓与流水线方案/ })
-    fireEvent.click(backBtn)
-
-    // Verify we landed back on the originating Bot workspace and the unsent draft stayed intact
+    expect(returnToAmpNavigationOrigin(sampleWorktree.id, 'local')).toBe(true)
     expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
+    expect(useBotLinkItemTarget.getState().target).toEqual({
+      sessionId: topicASessionId,
+      itemId: 'msg-42',
+      fallback: 'top'
+    })
     expect(readNativeChatDraftCache(structuredAgentSessionDraftScopeKey(topicASessionId))).toBe(
       '待补充的验收备注草稿'
+    )
+
+    const teammateKey = makePersonKey('teammate')
+    const teammateHost = teammateViewHostId(teammateKey)
+    const teammateSideSession = 'sess-teammate-side'
+    const teammateSideTab = structuredAgentSessionTabId(teammateSideSession)
+    writeNativeChatDraftCache(
+      structuredAgentSessionDraftScopeKey(teammateSideSession),
+      'teammate unsent draft'
+    )
+    stubBots([
+      {
+        ...bot,
+        shares: [
+          {
+            kind: 'account',
+            shareId: 'share-1',
+            accountId: 'teammate',
+            name: 'Teammate',
+            email: 'teammate@example.com',
+            addedAt: 1,
+            homeSessionId: 'sess-teammate-home'
+          }
+        ]
+      }
+    ])
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeWorktreeId: teammateKey,
+      activeWorkspaceKey: teammateKey,
+      activeWorkspaceExecutionHostId: teammateHost
+    })
+    setWorktreeChatTabs(
+      teammateKey,
+      'g-teammate',
+      [[teammateSideSession, 'Teammate topic']],
+      teammateHost
+    )
+
+    expect(openRepoWorkspaceFromBotChat(sampleRepo, { messageItemId: 'msg-99' })).toBe(true)
+    expect(readAmpNavigationOrigin(sampleWorktree.id, 'local')).toMatchObject({
+      originWorktreeId: teammateKey,
+      originHostId: teammateHost,
+      originSessionId: teammateSideSession,
+      originTabId: teammateSideTab,
+      originMessageItemId: 'msg-99',
+      topicLabel: 'Teammate topic'
+    })
+
+    expect(returnToAmpNavigationOrigin(sampleWorktree.id, 'local')).toBe(true)
+    expect(useAppStore.getState().activeWorktreeId).toBe(teammateKey)
+    expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(teammateHost)
+    expect(useBotLinkItemTarget.getState().target).toEqual({
+      sessionId: teammateSideSession,
+      itemId: 'msg-99',
+      fallback: 'top'
+    })
+    expect(readNativeChatDraftCache(structuredAgentSessionDraftScopeKey(teammateSideSession))).toBe(
+      'teammate unsent draft'
+    )
+    writeNativeChatDraftCache(structuredAgentSessionDraftScopeKey(teammateSideSession), '')
+  })
+
+  it('pages all older history and lands on row 1 for AMP top-fallback returns while preserving bottom fallback for default bot links', async () => {
+    const makeSlot = (id: string): NativeChatMessageSlot => ({
+      kind: 'message',
+      message: { id, role: 'user', source: 'transcript', timestamp: null, blocks: [] },
+      turnKey: undefined,
+      activeTurnIsWorking: false,
+      trailingRun: false,
+      receipt: undefined,
+      status: undefined,
+      folded: false,
+      drawsMessage: true,
+      turnFolds: false,
+      turnDiff: undefined,
+      estimatedHeight: 24
+    })
+
+    const initialSlots = [makeSlot('row-201'), makeSlot('row-275')]
+    const olderSlots = [makeSlot('row-1'), makeSlot('row-200')]
+    const scrollToBottom = vi.fn()
+    const holdHistory = vi.fn()
+    const releaseHistory = vi.fn()
+    const readerLeavesEnd = vi.fn()
+
+    function PaginatedProbe(): React.JSX.Element {
+      const [slots, setSlots] = useState<NativeChatMessageSlot[]>(initialSlots)
+      const loadedRef = useRef(false)
+      const scrollRef = useRef<HTMLDivElement | null>(null)
+      const request = useNativeChatNavigationRequest(slots, topicASessionId, true)
+
+      useNativeChatNavigation({
+        request,
+        rail: { items: [], onActivate: vi.fn() },
+        slots,
+        waitingSlots: [],
+        conversation: slots.map((entry) => entry.message),
+        subagentRows: new Map(),
+        roster: undefined,
+        journalItems: undefined,
+        subagentId: null,
+        transcriptKey: topicASessionId,
+        session: { sessionId: topicASessionId, readPhase: 'ready', returnToLive: undefined },
+        isVisible: true,
+        loadEarlier: async () => {
+          if (loadedRef.current) {
+            return 'exhausted'
+          }
+          loadedRef.current = true
+          setSlots((prev) => [...olderSlots, ...prev])
+          return 'applied'
+        },
+        holdHistory,
+        releaseHistory,
+        scrollRef,
+        scrollMessageToTop: vi.fn(),
+        readerLeavesEnd,
+        readerAtEnd: () => false,
+        scrollToBottom
+      })
+      return <div data-landed-rail={request.railJump?.messageId ?? ''} />
+    }
+
+    useBotLinkItemTarget.setState({
+      target: { sessionId: topicASessionId, fallback: 'top' },
+      prompt: null
+    })
+    const first = render(<PaginatedProbe />)
+    await waitFor(() =>
+      expect(first.container.querySelector('[data-landed-rail="row-1"]')).toBeTruthy()
+    )
+    expect(holdHistory).toHaveBeenCalled()
+    expect(releaseHistory).not.toHaveBeenCalled()
+    expect(scrollToBottom).not.toHaveBeenCalled()
+    first.unmount()
+
+    holdHistory.mockClear()
+    releaseHistory.mockClear()
+    useBotLinkItemTarget.setState({
+      target: { sessionId: topicASessionId, itemId: 'deleted-msg', fallback: 'top' },
+      prompt: null
+    })
+    const second = render(<PaginatedProbe />)
+    await waitFor(() =>
+      expect(second.container.querySelector('[data-landed-rail="row-1"]')).toBeTruthy()
+    )
+    expect(scrollToBottom).not.toHaveBeenCalled()
+    second.unmount()
+
+    targetBotLinkItem(topicASessionId, 'missing-default')
+    render(<PaginatedProbe />)
+    await waitFor(() => expect(scrollToBottom).toHaveBeenCalledTimes(1))
+    expect(releaseHistory).toHaveBeenCalled()
+  })
+
+  it('preserves remote host identity for same-id twin repos regardless of catalog order', () => {
+    const localTwin = makeRepo({
+      id: 'api',
+      path: '/Users/test/local/api',
+      displayName: 'Local API',
+      executionHostId: 'local'
+    })
+    const remoteTwin = makeRepo({
+      id: 'api',
+      path: '/mini/api',
+      displayName: 'Mini API',
+      addedAt: 2,
+      executionHostId: 'runtime:mini'
+    })
+    const localWt = makeMainWt(localTwin, { hostId: 'local' })
+    const remoteWt = makeMainWt(remoteTwin, { hostId: 'runtime:mini' })
+
+    for (const [reposOrder, wtOrder] of [
+      [
+        [localTwin, remoteTwin],
+        [localWt, remoteWt]
+      ],
+      [
+        [remoteTwin, localTwin],
+        [remoteWt, localWt]
+      ]
+    ] as const) {
+      setupBotNavigationHarness()
+      useAppStore.setState({
+        repos: [...reposOrder],
+        worktreesByRepo: { api: [...wtOrder] }
+      })
+
+      const resolvedEntity = resolveInlineEntity(
+        'Mini API:main',
+        true,
+        null,
+        'local',
+        reposOrder,
+        buildRepoLookup(reposOrder, 'local'),
+        { api: [...wtOrder] },
+        new Map()
+      )
+      expect(resolvedEntity).toMatchObject({
+        kind: 'project',
+        repo: remoteTwin,
+        worktreeId: remoteWt.id
+      })
+      if (resolvedEntity?.kind === 'project') {
+        expect(
+          openRepoWorkspaceFromBotChat(resolvedEntity.repo, {
+            worktreeId: resolvedEntity.worktreeId
+          })
+        ).toBe(true)
+      }
+      expect(useAppStore.getState().activeWorktreeId).toBe(remoteWt.id)
+      expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('runtime:mini')
+
+      useAppStore.setState({
+        activeWorktreeId: botWorktreeId,
+        activeWorkspaceKey: botWorktreeId,
+        activeWorkspaceExecutionHostId: 'local'
+      })
+      const resolved = resolveRepoRegistrationForHost(reposOrder, 'api', ['runtime:mini', 'local'])
+      expect(resolved).toBe(remoteTwin)
+      expect(openRepoRegistrationFromBotChat(resolved)).toBe(true)
+      expect(useAppStore.getState().activeWorktreeId).toBe(remoteWt.id)
+      expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('runtime:mini')
+    }
+  })
+
+  it('activates paired SSH worktrees via logical runtime owner even when sharing id and ssh host with direct SSH, and fails closed on refused activation', () => {
+    const pairedSshRepo = makeRepo({
+      id: 'api',
+      path: '/srv/api',
+      displayName: 'Hub SSH API',
+      executionHostId: 'runtime:hub',
+      connectionId: 'dev'
+    })
+    const directSshRepo = makeRepo({
+      id: 'api',
+      path: '/srv/api',
+      displayName: 'Direct SSH API',
+      addedAt: 2,
+      connectionId: 'dev'
+    })
+    const pairedSshWt = makeMainWt(pairedSshRepo, {
+      hostId: 'ssh:dev',
+      runtimeOwnerEnvironmentId: 'hub'
+    })
+    const directSshWt = makeMainWt(directSshRepo, { hostId: 'ssh:dev' })
+
+    const repos = [directSshRepo, pairedSshRepo]
+    const worktreesByRepo = { api: [directSshWt, pairedSshWt] }
+    expect(selectWorktreesForRepoRegistration(worktreesByRepo, repos, pairedSshRepo)).toEqual([
+      pairedSshWt
+    ])
+    expect(selectWorktreesForRepoRegistration(worktreesByRepo, repos, directSshRepo)).toEqual([
+      directSshWt
+    ])
+
+    setupBotNavigationHarness()
+    useAppStore.setState({ repos, worktreesByRepo, detectedWorktreesByRepo: {} })
+    expect(openRepoWorkspaceFromBotChat(pairedSshRepo, { messageItemId: 'msg-hub' })).toBe(true)
+    expect(useAppStore.getState().activeWorktreeId).toBe(pairedSshWt.id)
+    expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('runtime:hub')
+    expect(useAppStore.getState().getKnownWorktreeById(pairedSshWt.id, 'runtime:hub')).toBe(
+      pairedSshWt
+    )
+    expect(readAmpNavigationOrigin(pairedSshWt.id, 'runtime:hub')?.originMessageItemId).toBe(
+      'msg-hub'
+    )
+    expect(readAmpNavigationOrigin(pairedSshWt.id, 'ssh:dev')).toBeNull()
+
+    expect(returnToAmpNavigationOrigin(pairedSshWt.id, 'runtime:hub')).toBe(true)
+    expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
+
+    expect(openRepoWorkspaceFromBotChat(directSshRepo, { messageItemId: 'msg-direct' })).toBe(false)
+    expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
+    expect(readAmpNavigationOrigin(directSshWt.id, 'ssh:dev')).toBeNull()
+  })
+
+  it('scopes navigation origins by canonical host, prioritizes preferredHostIds, and indexes displayName before path tail', () => {
+    setupBotNavigationHarness()
+    const sharedPathWtId = 'api::/shared/api'
+    captureCurrentBotOriginForTargetWorkspace(sharedPathWtId, {
+      targetHostId: 'runtime:wsl:dev',
+      messageItemId: 'msg-remote'
+    })
+    expect(readAmpNavigationOrigin(sharedPathWtId, 'runtime:wsl%3Adev')?.originMessageItemId).toBe(
+      'msg-remote'
+    )
+    expect(readAmpNavigationOrigin(sharedPathWtId, 'local')).toBeNull()
+
+    clearAmpNavigationOrigin(sharedPathWtId, 'local')
+    expect(readAmpNavigationOrigin(sharedPathWtId, 'runtime:wsl:dev')?.originMessageItemId).toBe(
+      'msg-remote'
+    )
+    clearAmpNavigationOrigin(sharedPathWtId, 'runtime:wsl%3Adev')
+    expect(readAmpNavigationOrigin(sharedPathWtId, 'runtime:wsl:dev')).toBeNull()
+
+    const wslTwin = makeRepo({
+      id: 'api',
+      path: '/work/api',
+      displayName: 'Core',
+      executionHostId: 'runtime:wsl%3Adev'
+    })
+    const localTwin = makeRepo({
+      id: 'api',
+      path: '/work/service-api',
+      displayName: 'api',
+      addedAt: 2,
+      executionHostId: 'local'
+    })
+    const wslWt = makeMainWt(wslTwin, { hostId: 'runtime:wsl:dev' })
+    const localWt = makeMainWt(localTwin, { hostId: 'local' })
+
+    expect(
+      selectWorktreesForRepoRegistration({ api: [localWt, wslWt] }, [localTwin, wslTwin], wslTwin)
+    ).toEqual([wslWt])
+    expect(
+      resolveRepoRegistrationForHost([localTwin, wslTwin], 'api', ['runtime:wsl:dev', 'local'])
+    ).toBe(wslTwin)
+    expect(
+      resolveRepoRegistrationForHost([localTwin, wslTwin], 'api', ['runtime:other', 'local'])
+    ).toBe(localTwin)
+
+    const lookup = buildRepoLookup([wslTwin, localTwin], 'runtime:wsl:dev')
+    expect(lookup.get('api')).toBe(localTwin)
+    expect(lookup.get('core')).toBe(wslTwin)
+  })
+
+  it('scopes inline topics to the active workspace person and drops ambiguous same-owner titles', () => {
+    const automationRun = makeTopicChat({
+      chatId: 'auto-run-1',
+      title: 'Nightly build',
+      origin: 'automation',
+      run: { automationId: 'a1', runId: 'r1' }
+    })
+    const otherPersonHome = makeTopicChat({
+      chatId: 'owner-home',
+      title: 'Lin’s Home',
+      homeOf: 'Lin'
+    })
+    const aliceRelease = makeTopicChat({
+      chatId: 'alice-release',
+      title: 'Release',
+      person: { accountId: 'acct-alice', name: 'Alice' }
+    })
+    const ownerRelease = makeTopicChat({ chatId: 'owner-release', title: 'Release' })
+    const ownerDup1 = makeTopicChat({ chatId: 'owner-dup-1', title: 'Triage' })
+    const ownerDup2 = makeTopicChat({ chatId: 'owner-dup-2', title: 'triage' })
+
+    const chats = [automationRun, otherPersonHome, aliceRelease, ownerRelease, ownerDup1, ownerDup2]
+    expect(buildTopicLookup([automationRun, otherPersonHome]).size).toBe(0)
+
+    const ownerAccount = activeTopicOwnerAccountId(resolveWorkspaceAgent([bot], botWorktreeId))
+    expect(ownerAccount).toBe(OWNER_VIEW_ACCOUNT)
+    const ownerLookup = buildTopicLookup(chats, ownerAccount)
+    expect(ownerLookup.get('release')?.chatId).toBe('owner-release')
+    expect(ownerLookup.get('triage')).toBeUndefined()
+
+    expect(
+      activeTopicOwnerAccountId(resolveWorkspaceAgent([bot], makePersonKey('acct-alice')))
+    ).toBe('acct-alice')
+    expect(buildTopicLookup(chats, 'acct-alice').get('release')?.chatId).toBe('alice-release')
+
+    const aliceBotCopy = {
+      ...bot,
+      shareViewer: { accountId: 'acct-alice', ownerName: 'Owner', teammates: [] }
+    }
+    expect(activeTopicOwnerAccountId(resolveWorkspaceAgent([aliceBotCopy], botWorktreeId))).toBe(
+      'acct-alice'
+    )
+    expect(
+      activeTopicOwnerAccountId(
+        resolveWorkspaceAgent([aliceBotCopy], makePersonKey(OWNER_VIEW_ACCOUNT))
+      )
+    ).toBe(OWNER_VIEW_ACCOUNT)
+  })
+
+  it('resolves explicit <repo>:<branch> refs by exact case-sensitive git branch without displayName shadowing', () => {
+    const shadowed = makeMainWt(
+      { id: sampleRepo.id, path: '/Users/test/orca/workspaces/scroll-video-lab/shadow' },
+      { branch: 'refs/heads/feature/release', isMainWorktree: false, displayName: 'release' }
+    )
+    const exactRelease = makeMainWt(
+      { id: sampleRepo.id, path: '/Users/test/orca/workspaces/scroll-video-lab/release' },
+      { branch: 'refs/heads/release', isMainWorktree: false, displayName: 'wt-release' }
+    )
+
+    expect(findWorktreeByExactBranch([shadowed, exactRelease], 'release')?.id).toBe(exactRelease.id)
+    expect(findWorktreeByExactBranch([shadowed, exactRelease], 'Release')).toBeUndefined()
+    expect(findWorktreeByExactBranch([shadowed], 'release')).toBeUndefined()
+    expect(findWorktreeByExactBranch([sampleWorktree, featureWorktree], 'feat/polish')?.id).toBe(
+      featureWorktree.id
     )
   })
 })

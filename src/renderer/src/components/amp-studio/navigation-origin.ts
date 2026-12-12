@@ -1,7 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
-import { activateStructuredAgentSessionById } from '@/lib/agent-session/structured-agent-session-tab-activation'
-import { openBotHome, openBotHomeTab, readBots } from '@/lib/bot-catalog'
+import { readBots } from '@/lib/bot-catalog'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
@@ -9,23 +7,47 @@ import { useAppStore } from '@/store'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { isBotSideChatTab } from '../../../../shared/bots/bot-home-tab'
 import {
-  getWorktreeExecutionHostId,
+  canonicalExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  resolveActiveWorkspaceAgent,
+  resolveMessageItemIdFromElement,
+  resolveRepoRegistrationForHost,
+  resolveUniqueWorkspaceLogicalHostId,
+  resolveWorktreeLogicalHostId,
+  selectWorktreesForRepoRegistration
+} from './amp-workspace-identity'
+import {
+  executeReturnToAmpNavigationOrigin,
+  type AmpNavigationOrigin
+} from './navigation-origin-return'
 
-export type AmpNavigationOrigin = {
-  botId: string
-  botName: string
-  botHostId: ExecutionHostId
-  originWorktreeId: string
-  originTabId: string | null
-  originSessionId: string | null
-  topicLabel: string | null
-  recordedAt: number
+export type { AmpNavigationOrigin }
+export {
+  resolveActiveWorkspaceAgent,
+  resolveMessageItemIdFromElement,
+  resolveRepoRegistrationForHost,
+  resolveUniqueWorkspaceLogicalHostId,
+  selectWorktreesForRepoRegistration
+}
+
+function resolveOriginTargetHostId(
+  targetWorktreeId: string,
+  targetHostId?: string | null
+): ExecutionHostId {
+  return (
+    canonicalExecutionHostId(targetHostId) ??
+    resolveUniqueWorkspaceLogicalHostId(useAppStore.getState(), targetWorktreeId) ??
+    LOCAL_EXECUTION_HOST_ID
+  )
+}
+
+function originTargetKey(targetWorktreeId: string, targetHostId?: string | null): string {
+  return `${resolveOriginTargetHostId(targetWorktreeId, targetHostId)}\0${targetWorktreeId}`
 }
 
 const originsByTargetWorkspace = new Map<string, AmpNavigationOrigin>()
@@ -43,17 +65,19 @@ export function subscribeAmpNavigationOrigins(listener: () => void): () => void 
 }
 
 export function readAmpNavigationOrigin(
-  targetWorktreeId: string | null | undefined
+  targetWorktreeId: string | null | undefined,
+  targetHostId?: string | null
 ): AmpNavigationOrigin | null {
-  if (!targetWorktreeId) {
-    return null
-  }
-  return originsByTargetWorkspace.get(physicalWorkspaceOf(targetWorktreeId)) ?? null
+  return targetWorktreeId
+    ? (originsByTargetWorkspace.get(originTargetKey(targetWorktreeId, targetHostId)) ?? null)
+    : null
 }
 
-export function clearAmpNavigationOrigin(targetWorktreeId: string): void {
-  const key = physicalWorkspaceOf(targetWorktreeId)
-  if (originsByTargetWorkspace.delete(key)) {
+export function clearAmpNavigationOrigin(
+  targetWorktreeId: string,
+  targetHostId?: string | null
+): void {
+  if (originsByTargetWorkspace.delete(originTargetKey(targetWorktreeId, targetHostId))) {
     notifyListeners()
   }
 }
@@ -65,103 +89,134 @@ export function resetAllAmpNavigationOrigins(): void {
   }
 }
 
-/** Captures the active Bot conversation/topic before jumping into a project or worker workspace. */
+export function buildCurrentBotOriginSnapshot(options?: {
+  messageItemId?: string | null
+}): AmpNavigationOrigin | null {
+  const state = useAppStore.getState()
+  const activeHostId = canonicalExecutionHostId(state.activeWorkspaceExecutionHostId)
+  const resolved = resolveActiveWorkspaceAgent(
+    readBots(),
+    state.activeWorktreeId,
+    state.activeWorkspaceExecutionHostId
+  )
+  if (!resolved) {
+    return null
+  }
+  const { agent: bot, workspaceId: originWorktreeId, catalogHostId, isOwnWorkspace } = resolved
+  const canonicalCatalogHost = canonicalExecutionHostId(catalogHostId) ?? catalogHostId
+  const originHostId: ExecutionHostId = isOwnWorkspace
+    ? canonicalCatalogHost
+    : (activeHostId ?? canonicalCatalogHost)
+
+  const focusedChat = selectFocusedChatTab(state, originWorktreeId)
+  const isSideTopic = focusedChat
+    ? isBotSideChatTab(focusedChat, bot, hostlessChatsAreLocal(state, originWorktreeId))
+    : false
+  const rawLabel = focusedChat ? (focusedChat.customLabel ?? focusedChat.label).trim() : ''
+  const originMessageItemId =
+    options?.messageItemId ??
+    (typeof document !== 'undefined'
+      ? resolveMessageItemIdFromElement(document.activeElement)
+      : null)
+
+  return {
+    botId: bot.id,
+    botName: bot.name,
+    botHostId: catalogHostId,
+    isOwnWorkspace,
+    originWorktreeId,
+    originHostId,
+    originTabId: focusedChat?.id ?? null,
+    originSessionId: focusedChat?.entityId ?? null,
+    originMessageItemId,
+    topicLabel: isSideTopic && rawLabel ? rawLabel : null,
+    recordedAt: Date.now()
+  }
+}
+
+export function buildCurrentBotOriginForTargetWorkspace(
+  targetWorktreeId: string | null | undefined,
+  options?: { messageItemId?: string | null; targetHostId?: string | null }
+): AmpNavigationOrigin | null {
+  const origin = targetWorktreeId ? buildCurrentBotOriginSnapshot(options) : null
+  if (!origin || !targetWorktreeId) {
+    return null
+  }
+  const targetHostId = resolveOriginTargetHostId(targetWorktreeId, options?.targetHostId)
+  return origin.originWorktreeId === targetWorktreeId && origin.originHostId === targetHostId
+    ? null
+    : origin
+}
+
+export function recordAmpNavigationOrigin(
+  targetWorktreeId: string,
+  targetHostId: string | null | undefined,
+  origin: AmpNavigationOrigin
+): void {
+  originsByTargetWorkspace.set(originTargetKey(targetWorktreeId, targetHostId), origin)
+  notifyListeners()
+}
+
 export function captureCurrentBotOriginForTargetWorkspace(
-  targetWorktreeId: string | null | undefined
+  targetWorktreeId: string | null | undefined,
+  options?: { messageItemId?: string | null; targetHostId?: string | null }
 ): AmpNavigationOrigin | null {
   if (!targetWorktreeId) {
     return null
   }
-  const state = useAppStore.getState()
-  const currentActive = state.activeWorktreeId ? physicalWorkspaceOf(state.activeWorktreeId) : null
-  const targetKey = physicalWorkspaceOf(targetWorktreeId)
-  if (!currentActive || currentActive === targetKey) {
+  const origin = buildCurrentBotOriginForTargetWorkspace(targetWorktreeId, options)
+  if (!origin) {
     return null
   }
-
-  const activeHostId = state.activeWorkspaceExecutionHostId
-  const bot =
-    readBots().find(
-      (candidate) =>
-        folderWorkspaceKey(candidate.folderWorkspaceId) === currentActive &&
-        (activeHostId === null || candidate.hostId === activeHostId)
-    ) ??
-    readBots().find(
-      (candidate) => folderWorkspaceKey(candidate.folderWorkspaceId) === currentActive
-    )
-  if (!bot) {
-    return null
-  }
-
-  const focusedChat = selectFocusedChatTab(state, currentActive)
-  const isSideTopic = focusedChat
-    ? isBotSideChatTab(focusedChat, bot, hostlessChatsAreLocal(state, currentActive))
-    : false
-  const rawLabel = focusedChat ? (focusedChat.customLabel ?? focusedChat.label).trim() : ''
-
-  const origin: AmpNavigationOrigin = {
-    botId: bot.id,
-    botName: bot.name,
-    botHostId: bot.hostId,
-    originWorktreeId: currentActive,
-    originTabId: focusedChat?.id ?? null,
-    originSessionId: focusedChat?.entityId ?? null,
-    topicLabel: isSideTopic && rawLabel ? rawLabel : null,
-    recordedAt: Date.now()
-  }
-  originsByTargetWorkspace.set(targetKey, origin)
-  notifyListeners()
+  recordAmpNavigationOrigin(targetWorktreeId, options?.targetHostId, origin)
   return origin
 }
 
-/** Returns from a project workspace back to the exact originating Bot topic and restores composer focus/draft. */
-export function returnToAmpNavigationOrigin(targetWorktreeId: string): boolean {
-  const origin = readAmpNavigationOrigin(targetWorktreeId)
-  if (!origin) {
-    return false
-  }
-  const bot = readBots().find(
-    (candidate) => candidate.id === origin.botId && candidate.hostId === origin.botHostId
-  )
-
-  if (bot) {
-    openBotHome(bot)
-  } else {
-    activateAndRevealWorktree(origin.originWorktreeId, { executionHostId: origin.botHostId })
-  }
-
-  if (origin.originSessionId) {
-    activateStructuredAgentSessionById({
-      worktreeId: origin.originWorktreeId,
-      sessionId: origin.originSessionId
-    })
-  } else if (bot) {
-    void openBotHomeTab(bot)
-  }
-
-  if (origin.originTabId) {
-    requestNativeChatComposerFocus(origin.originTabId, { revealDraft: true })
-  }
-  return true
+export function returnToAmpNavigationOrigin(
+  targetWorktreeId: string,
+  targetHostId?: string | null
+): boolean {
+  const origin = readAmpNavigationOrigin(targetWorktreeId, targetHostId)
+  return origin ? executeReturnToAmpNavigationOrigin(origin) : false
 }
 
-/** Opens a registered project's primary workspace from a Bot chat, recording return origin and switching inspector to Changes. */
-export function openRepoWorkspaceFromBotChat(repo: Repo): boolean {
+export function openRepoWorkspaceFromBotChat(
+  repo: Repo,
+  options?: { worktreeId?: string | null; messageItemId?: string | null }
+): boolean {
   const state = useAppStore.getState()
-  const worktrees = selectWorktreesByRepo(state)[repo.id] ?? []
-  const target = worktrees.find((wt) => wt.isMainWorktree) ?? worktrees[0]
+  const worktrees = selectWorktreesForRepoRegistration(
+    selectWorktreesByRepo(state),
+    state.repos,
+    repo
+  )
+  const target =
+    (options?.worktreeId ? worktrees.find((wt) => wt.id === options.worktreeId) : undefined) ??
+    worktrees.find((wt) => wt.isMainWorktree) ??
+    worktrees[0]
   if (!target) {
     return false
   }
-  const currentActive = state.activeWorktreeId ? physicalWorkspaceOf(state.activeWorktreeId) : null
-  if (currentActive === physicalWorkspaceOf(target.id)) {
+  const runtimeOwner = target.runtimeOwnerEnvironmentId?.trim() || null
+  const hostId = resolveWorktreeLogicalHostId(target, repo)
+  const activeHostId = canonicalExecutionHostId(state.activeWorkspaceExecutionHostId)
+  if (state.activeWorktreeId === target.id && (activeHostId === null || activeHostId === hostId)) {
     return false
   }
-
-  captureCurrentBotOriginForTargetWorkspace(target.id)
-  const hostId = getWorktreeExecutionHostId(target, repo)
-  activateAndRevealWorktree(target.id, { executionHostId: hostId })
-
+  const origin = buildCurrentBotOriginForTargetWorkspace(target.id, {
+    messageItemId: options?.messageItemId ?? null,
+    targetHostId: hostId
+  })
+  const opened = activateAndRevealWorktree(target.id, {
+    executionHostId: hostId,
+    ...(runtimeOwner ? { runtimeEnvironmentId: runtimeOwner } : {})
+  })
+  if (!opened) {
+    return false
+  }
+  if (origin) {
+    recordAmpNavigationOrigin(target.id, hostId, origin)
+  }
   const nextState = useAppStore.getState()
   if (nextState.rightSidebarOpen) {
     nextState.setRightSidebarTab(isFolderRepo(repo) ? 'explorer' : 'source-control')
@@ -169,10 +224,30 @@ export function openRepoWorkspaceFromBotChat(repo: Repo): boolean {
   return true
 }
 
-export function useAmpNavigationOrigin(worktreeId: string): AmpNavigationOrigin | null {
+export function openRepoRegistrationFromBotChat(
+  repo: Repo | null | undefined,
+  onOpened?: () => void
+): boolean {
+  if (!repo || !openRepoWorkspaceFromBotChat(repo)) {
+    return false
+  }
+  onOpened?.()
+  return true
+}
+
+export function useAmpNavigationOrigin(
+  worktreeId: string,
+  targetHostId?: string | null
+): AmpNavigationOrigin | null {
+  const inferredHostId = useAppStore((s) => {
+    const explicit = canonicalExecutionHostId(
+      targetHostId === undefined ? s.activeWorkspaceExecutionHostId : targetHostId
+    )
+    return explicit ?? resolveUniqueWorkspaceLogicalHostId(s, worktreeId)
+  })
   return useSyncExternalStore(
     subscribeAmpNavigationOrigins,
-    () => readAmpNavigationOrigin(worktreeId),
+    () => readAmpNavigationOrigin(worktreeId, inferredHostId),
     () => null
   )
 }

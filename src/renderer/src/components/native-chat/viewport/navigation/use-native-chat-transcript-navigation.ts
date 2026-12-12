@@ -138,6 +138,26 @@ export function useNativeChatNavigation({
         })
         return 'landed'
       }
+      if (target.kind === 'top') {
+        if (!target.atStart) {
+          holdHistory()
+          return 'page'
+        }
+        readerLeavesEnd()
+        const firstSlotKey = nativeChatSlotKeyAt(slots, 0)
+        if (firstSlotKey) {
+          issue({
+            kind: 'rail',
+            messageId: firstSlotKey,
+            requestId: nextRequestId(),
+            fromLink: true,
+            offset: 0
+          })
+        } else if (scrollRef.current) {
+          scrollRef.current.scrollTop = 0
+        }
+        return 'landed'
+      }
       if (target.kind === 'rail') {
         return nativeChatRailJumpStep(rail.items, target.id, requestRailJump)
       }

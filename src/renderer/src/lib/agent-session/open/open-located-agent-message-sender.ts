@@ -8,6 +8,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import {
+  findTerminalHandleTarget,
   focusRendererTerminalHandle,
   focusRuntimeTerminalHandle
 } from '@/components/terminal-pane/links/handles/terminal-handle-links'
@@ -20,6 +21,11 @@ import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structur
 import { agentMessageSenderUnavailableText } from '@/components/native-chat/messages/agent-senders/native-chat-agent-message-sender-target'
 import type { AgentMessageSenderTarget } from '@/components/native-chat/messages/agent-senders/native-chat-agent-message-sender-target'
 import { activateWorktreeAgentPane } from '@/components/sidebar/workspace-card/activity/use-worktree-agent-activation'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { findTabByChatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -150,16 +156,27 @@ async function openUnheldTerminal(
   })
 }
 
-export async function focusTerminal(
+export type OpenedDispatchOutcome =
+  | { opened: true; worktreeId?: string; targetHostId: ExecutionHostId }
+  | { opened: false }
+
+export async function focusTerminalOutcome(
   handle: string,
   environmentId: string | null,
   feedback: { gone?: () => void; lookupFailure: (failure: LookupFailure) => void }
-): Promise<void> {
-  if (focusRendererTerminalHandle(handle, environmentId)) {
-    return
+): Promise<OpenedDispatchOutcome> {
+  const targetHostId = environmentId
+    ? toRuntimeExecutionHostId(environmentId)
+    : LOCAL_EXECUTION_HOST_ID
+  const localTarget = findTerminalHandleTarget(handle, useAppStore.getState(), environmentId)
+  if (localTarget && focusRendererTerminalHandle(handle, environmentId)) {
+    return { opened: true, worktreeId: localTarget.worktreeId, targetHostId }
   }
   try {
-    await focusRuntimeTerminalHandle(handle, environmentId)
+    const focus = await focusRuntimeTerminalHandle(handle, environmentId)
+    return focus?.navigated === true && focus.worktreeId
+      ? { opened: true, worktreeId: focus.worktreeId, targetHostId }
+      : { opened: false }
   } catch (error) {
     if (provesTerminalGone(error)) {
       const gone = feedback.gone ?? showAgentPaneUnavailable
@@ -167,7 +184,16 @@ export async function focusTerminal(
     } else {
       feedback.lookupFailure(isRuntimeCompatBlockError(error) ? 'update' : 'unreachable')
     }
+    return { opened: false }
   }
+}
+
+export async function focusTerminal(
+  handle: string,
+  environmentId: string | null,
+  feedback: { gone?: () => void; lookupFailure: (failure: LookupFailure) => void }
+): Promise<boolean> {
+  return (await focusTerminalOutcome(handle, environmentId, feedback)).opened
 }
 
 export function showLookupFailure(

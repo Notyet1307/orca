@@ -13,6 +13,10 @@ import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
+import {
+  openRepoRegistrationFromBotChat,
+  resolveRepoRegistrationForHost
+} from '@/components/amp-studio/navigation-origin'
 import { BotPanelSection } from './BotPanelSection'
 import { BotProjectMark } from './BotProjectPicker'
 
@@ -56,8 +60,19 @@ export function BotProjectContextChip({
     const matchedRepos = repos.filter((repo) => repoIds.has(repo.id))
     const memberItems =
       project.members && project.members.length > 0
-        ? project.members.map((member) => ({ key: member.id, label: member.displayName }))
-        : matchedRepos.map((repo) => ({ key: repo.id, label: repo.displayName }))
+        ? project.members.map((m) => ({
+            key: m.id,
+            label: m.displayName,
+            repo: resolveRepoRegistrationForHost(matchedRepos, m.repoId, [
+              bot.hostId,
+              m.sourceHostId
+            ])
+          }))
+        : matchedRepos.map((repo) => ({
+            key: `${repo.executionHostId ?? ''}:${repo.id}`,
+            label: repo.displayName,
+            repo
+          }))
     const envKeys = Object.keys(project.config?.envVars ?? {})
     const declaredSecrets = project.config?.secretDeclarations ?? []
     const grantSet = new Set(bot.projectSecretGrants ?? [])
@@ -72,7 +87,7 @@ export function BotProjectContextChip({
       grantedCount,
       instructionsPath
     }
-  }, [bot.projectSecretGrants, project, projectHostSetups, repos])
+  }, [bot.hostId, bot.projectSecretGrants, project, projectHostSetups, repos])
 
   if (!project || !contextSummary) {
     return null
@@ -127,12 +142,17 @@ export function BotProjectContextChip({
               {shownMembers.length > 0 ? (
                 <div className="flex flex-wrap gap-1">
                   {shownMembers.map((member) => (
-                    <span
+                    <button
                       key={member.key}
-                      className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 text-2xs text-foreground"
+                      type="button"
+                      disabled={!member.repo}
+                      onClick={() =>
+                        openRepoRegistrationFromBotChat(member.repo, () => setOpen(false))
+                      }
+                      className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 text-2xs text-foreground transition-colors enabled:cursor-pointer enabled:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
                       {member.label}
-                    </span>
+                    </button>
                   ))}
                   {extraMembers > 0 ? (
                     <span className="rounded bg-muted/60 px-1.5 py-0.5 text-2xs text-muted-foreground">

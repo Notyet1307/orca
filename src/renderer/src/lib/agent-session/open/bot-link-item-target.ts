@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 
 export type BotLinkItemTarget = { sessionId: string; itemId: string }
-/** Without an item: the chat's newest output. */
-export type BotLinkTarget = { sessionId: string; itemId?: string }
+/** Without an item: the chat's newest output (or top when `fallback === 'top'`). */
+export type BotLinkTarget = { sessionId: string; itemId?: string; fallback?: 'bottom' | 'top' }
 
 /** Scroll once; the selected pending prompt stays selected until it resolves. */
 export const useBotLinkItemTarget = create<{
@@ -13,6 +13,14 @@ export const useBotLinkItemTarget = create<{
 export function targetBotLinkItem(sessionId: string, itemId?: string): void {
   const target = itemId ? { sessionId, itemId } : null
   useBotLinkItemTarget.setState({ target, prompt: target })
+}
+
+export function targetBotLinkItemWithTopFallback(sessionId: string, itemId?: string | null): void {
+  const id = itemId || undefined
+  useBotLinkItemTarget.setState({
+    target: { sessionId, ...(id ? { itemId: id } : {}), fallback: 'top' },
+    prompt: id ? { sessionId, itemId: id } : null
+  })
 }
 
 /** Back to the chat's newest output, keeping any selected prompt. */

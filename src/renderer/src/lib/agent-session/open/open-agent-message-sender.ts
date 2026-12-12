@@ -6,19 +6,21 @@ import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-p
 import {
   activateAiVaultStructuredSession,
   openDesktopStructuredSession,
-  structuredSessionOpenFeedbackText
+  structuredSessionOpenFeedbackText,
+  type StructuredSessionOpenFeedback
 } from './activate-ai-vault-structured-session'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
 import { pairedServerTerminalFeedback } from './paired-server-open'
-import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
 import { useAppStore } from '@/store/index'
 import {
   focusTerminal,
+  focusTerminalOutcome,
   openLocatedAgentMessageSender,
-  showLookupFailure
+  showLookupFailure,
+  type LookupFailure,
+  type OpenedDispatchOutcome
 } from './open-located-agent-message-sender'
-import type { LookupFailure } from './open-located-agent-message-sender'
 import {
   agentMessageSenderOpens,
   agentMessageSenderReplacedOnHandle,
@@ -177,13 +179,12 @@ export function terminalEnvironmentId(
   return host.kind === 'environment' ? host.environmentId : (result.environmentId ?? null)
 }
 
-/** Opens an orchestration party by address on its host; a terminal worker Orca closed reopens there. */
 export async function openOrchestrationDispatch(
   address: string,
   label: string,
   host: RuntimeClientTarget,
   feedback?: { open?: StructuredSessionOpenFeedback; terminal?: TerminalFocusFeedback }
-): Promise<void> {
+): Promise<OpenedDispatchOutcome> {
   const terminal = feedback?.terminal ?? {
     lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, label, feedback?.open)
   }
@@ -201,9 +202,16 @@ export async function openOrchestrationDispatch(
         retry: () => openOrchestrationDispatch(address, label, host, feedback)
       }
     )
+    if (result.kind === 'opened') {
+      const targetHostId = executionHostIdForStructuredTarget(host)
+      return { opened: true, worktreeId: result.target.worktreeId, targetHostId }
+    }
     if (result.kind === 'terminal') {
-      const onServer = pairedServerTerminalFeedback(terminal, host, result, label)
-      await focusTerminal(result.handle, terminalEnvironmentId(host, result), onServer)
+      return await focusTerminalOutcome(
+        result.handle,
+        terminalEnvironmentId(host, result),
+        pairedServerTerminalFeedback(terminal, host, result, label)
+      )
     }
   } catch (error) {
     showLookupFailure(
@@ -212,6 +220,7 @@ export async function openOrchestrationDispatch(
       feedback?.open
     )
   }
+  return { opened: false }
 }
 
 /** Crew opens share the sender's host-aware navigation; mailbox identity is never a terminal handle. */
