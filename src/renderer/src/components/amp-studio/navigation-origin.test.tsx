@@ -19,7 +19,7 @@ import {
   targetBotLinkItem,
   useBotLinkItemTarget
 } from '@/lib/agent-session/open/bot-link-item-target'
-import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
+import { openOrchestrationWorker, revealWorkerPane } from '@/lib/open-orchestration-worker'
 import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -803,7 +803,6 @@ describe('AMP Studio navigation origin and identity invariants', () => {
       originHostId: 'runtime:mini',
       originSessionId: topicASessionId
     })
-    // Even if a terminal reveal left activeWorkspaceExecutionHostId null, unique catalog ownership still resolves runtime:mini.
     expect(readAmpNavigationOrigin(miniWt.id, null)?.originHostId).toBe('runtime:mini')
     expect(readAmpNavigationOrigin(miniWt.id, 'local')).toBeNull()
 
@@ -812,6 +811,15 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     ).toBe(true)
     expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('runtime:mini')
+
+    resetAllAmpNavigationOrigins()
+    revealWorkerPane(miniWt.id, `${workerTabId}:leaf-1`, undefined)
+    expect(useAppStore.getState().activeWorktreeId).toBe(miniWt.id)
+    expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('runtime:mini')
+    expect(readAmpNavigationOrigin(miniWt.id, 'runtime:mini')?.originHostId).toBe('runtime:mini')
+    expect(readAmpNavigationOrigin(miniWt.id, 'local')).toBeNull()
+    expect(returnToAmpNavigationOrigin(miniWt.id, 'runtime:mini')).toBe(true)
+    expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
     publishBots([], undefined, 'runtime:mini')
     setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
     clearRuntimeCompatibilityCache()

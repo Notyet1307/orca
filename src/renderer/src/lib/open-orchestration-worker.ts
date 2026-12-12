@@ -36,7 +36,6 @@ import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-ca
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
 import {
   buildCurrentBotOriginForTargetWorkspace,
-  captureCurrentBotOriginForTargetWorkspace,
   recordAmpNavigationOrigin,
   resolveUniqueWorkspaceLogicalHostId,
   type AmpNavigationOrigin
@@ -48,9 +47,9 @@ export function revealWorkerPane(
   paneKey: string | null,
   hostId?: `runtime:${string}`
 ): void {
-  const canonicalHostId = canonicalExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
+  const explicitHostId = canonicalExecutionHostId(hostId) ?? undefined
   const origin = buildCurrentBotOriginForTargetWorkspace(workspaceId, {
-    targetHostId: canonicalHostId
+    targetHostId: explicitHostId
   })
   const pane = paneKey ? parsePaneKey(paneKey) : null
   const opened = pane
@@ -58,11 +57,20 @@ export function revealWorkerPane(
         worktreeId: workspaceId,
         tabId: pane.tabId,
         leafId: pane.leafId,
-        executionHostId: canonicalHostId
+        executionHostId: explicitHostId ?? null
       })
-    : Boolean(activateAndRevealWorktree(workspaceId, { executionHostId: canonicalHostId }))
-  if (opened && origin) {
-    recordAmpNavigationOrigin(workspaceId, canonicalHostId, origin)
+    : Boolean(
+        activateAndRevealWorktree(
+          workspaceId,
+          explicitHostId ? { executionHostId: explicitHostId } : undefined
+        )
+      )
+  if (opened) {
+    alignOpenedWorkerWorkspaceHostAndOrigin({
+      expectedWorktreeId: workspaceId,
+      targetHostId: explicitHostId ?? null,
+      origin
+    })
   }
 }
 
@@ -76,12 +84,12 @@ function resolveWorkerTargetHostId(
   worker: Pick<OpenableWorker, 'worktreeId' | 'host' | 'hostId'>,
   target: RuntimeClientTarget
 ): ExecutionHostId {
-  if (target.kind === 'environment') {
-    return toRuntimeExecutionHostId(target.environmentId)
-  }
   const explicit = canonicalExecutionHostId(worker.hostId)
   if (explicit) {
     return explicit
+  }
+  if (target.kind === 'environment') {
+    return toRuntimeExecutionHostId(target.environmentId)
   }
   if (worker.host !== 'local' && worker.worktreeId) {
     const inferred = resolveUniqueWorkspaceLogicalHostId(useAppStore.getState(), worker.worktreeId)
@@ -98,7 +106,7 @@ function alignOpenedWorkerWorkspaceHostAndOrigin({
   origin
 }: {
   expectedWorktreeId: string | null | undefined
-  targetHostId: ExecutionHostId
+  targetHostId: ExecutionHostId | null
   origin: AmpNavigationOrigin | null
 }): void {
   const after = useAppStore.getState()
@@ -115,7 +123,8 @@ function alignOpenedWorkerWorkspaceHostAndOrigin({
   let effectiveHostId =
     canonicalExecutionHostId(after.activeWorkspaceExecutionHostId) ??
     resolveUniqueWorkspaceLogicalHostId(after, landedWorktreeId) ??
-    targetHostId
+    targetHostId ??
+    LOCAL_EXECUTION_HOST_ID
   if (
     after.activeWorkspaceExecutionHostId === null &&
     effectiveHostId !== LOCAL_EXECUTION_HOST_ID
@@ -158,7 +167,7 @@ function revealWorkspaceOfGoneTerminal(worker: OpenableWorker, target: RuntimeCl
  *  and with no log to show, the worker's workspace. */
 export function openOrchestrationWorker(worker: OpenableWorker, target: RuntimeClientTarget): void {
   const targetHostId = resolveWorkerTargetHostId(worker, target)
-  const origin = captureCurrentBotOriginForTargetWorkspace(worker.worktreeId, {
+  const origin = buildCurrentBotOriginForTargetWorkspace(worker.worktreeId, {
     targetHostId
   })
   if (worker.chatSessionId && worker.worktreeId) {
