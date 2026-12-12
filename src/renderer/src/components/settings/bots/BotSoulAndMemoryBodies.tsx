@@ -59,12 +59,14 @@ function BotHomeFileBody({
 export function BotSoulBody({
   home,
   onOpenAsFile,
-  footer
+  footer,
+  flat
 }: {
   home: BotHome
   onOpenAsFile?: () => void
   /** Under the editor, such as Open as file. */
   footer?: React.ReactNode
+  flat?: boolean
 }): React.ReactNode {
   const t = useTranslate()
   const soul = useBotHomeFile(home, 'SOUL.md')
@@ -76,6 +78,7 @@ export function BotSoulBody({
             file={file}
             label={t('settings.bots.soul', 'Soul')}
             onOpenAsFile={onOpenAsFile}
+            flat={flat}
           />
           {footer}
         </>
@@ -88,12 +91,16 @@ export function BotMemoryBody({
   bot,
   home,
   defaultTab,
+  tab,
+  onTabChange,
   onOpenAsFile,
   children
 }: {
   bot: BotRef
   home: BotHome
   defaultTab?: 'facts' | 'history'
+  tab?: 'facts' | 'history'
+  onTabChange?: (next: 'facts' | 'history') => void
   onOpenAsFile?: () => void
   /** After the facts: the topic files. */
   children?: React.ReactNode
@@ -102,7 +109,14 @@ export function BotMemoryBody({
   return (
     <BotHomeFileBody home={home} file={memory} name="MEMORY.md">
       {(file) => (
-        <BotMemoryPanel bot={bot} file={file} defaultTab={defaultTab} onOpenAsFile={onOpenAsFile}>
+        <BotMemoryPanel
+          bot={bot}
+          file={file}
+          defaultTab={defaultTab}
+          tab={tab}
+          onTabChange={onTabChange}
+          onOpenAsFile={onOpenAsFile}
+        >
           {children}
         </BotMemoryPanel>
       )}

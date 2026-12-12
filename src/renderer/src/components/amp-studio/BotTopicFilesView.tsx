@@ -1,19 +1,69 @@
-import { useEffect } from 'react'
-import { FileText, History, Loader2, RefreshCw } from 'lucide-react'
+import { useContext, useState } from 'react'
+import { FileText, History, Loader2, Plus, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_MEMORY_ARCHIVE } from '../../../../shared/bots/bot-memory-archive'
+import { BotSettingsLeaveGuardContext } from '../bots/settings-view/bot-settings-leave-guard'
 import type { BotHome } from '../settings/bots/bot-home-files'
 import { openBotHomeFileTab } from '../settings/bots/bot-home-file-open'
 import { BotSoulEditor } from '../settings/bots/BotSoulEditor'
 import { useBotHomeFile } from '../settings/bots/use-bot-home-file'
-import { useBotMemoryTopics } from '../settings/bots/use-bot-memory-topics'
+import { type BotMemoryTopics, useBotMemoryTopics } from '../settings/bots/use-bot-memory-topics'
 import { useBotHostLabel } from '../bots/use-bot-host-label'
+import { BotNewTopicFileForm } from './BotNewTopicFileForm'
+import {
+  listBotTopicFileNames,
+  normalizeTopicFileName,
+  resolveActiveTopicSelection,
+  toMemoryPath
+} from './bot-topic-files-model'
 
-const toMemoryPath = (name: string): string => `memory/${name}`
+export { listBotTopicFileNames, normalizeTopicFileName, resolveActiveTopicSelection }
+
+function TopicReadError({
+  file,
+  readError,
+  offline,
+  host,
+  onRetry
+}: {
+  file: string
+  readError: string
+  offline: boolean
+  host: string | null
+  onRetry: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  if (offline && host) {
+    return (
+      <div className="flex flex-col gap-2 px-1 py-3 text-xs text-muted-foreground">
+        <p>
+          {t('bots.settingsView.unreadOffline', '{{file}} opens once {{host}} is back.', {
+            file,
+            host
+          })}
+        </p>
+        <div>
+          <Button type="button" variant="ghost" size="xs" onClick={onRetry}>
+            <RefreshCw className="size-3.5" />
+            {t('settings.bots.retry', 'Retry')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div role="alert" className="flex items-center gap-2 px-1 py-3 text-xs text-destructive">
+      <span>{readError}</span>
+      <Button type="button" variant="ghost" size="xs" onClick={onRetry}>
+        {t('settings.bots.retry', 'Retry')}
+      </Button>
+    </div>
+  )
+}
 
 function TopicDocumentEditor({
   bot,
@@ -37,28 +87,20 @@ function TopicDocumentEditor({
         file={{ ...file, disk: file.disk }}
         fileName={relativePath}
         label={relativePath}
+        flat
         onOpenAsFile={() => openBotHomeFileTab(bot, home, relativePath)}
       />
     )
   }
-  if (file.readError && offline && host) {
-    return (
-      <p className="px-1 text-xs text-muted-foreground">
-        {t('bots.settingsView.unreadOffline', '{{file}} opens once {{host}} is back.', {
-          file: relativePath,
-          host
-        })}
-      </p>
-    )
-  }
   if (file.readError) {
     return (
-      <div role="alert" className="flex items-center gap-2 text-xs text-destructive">
-        {file.readError}
-        <Button variant="ghost" size="xs" onClick={() => void file.refresh()}>
-          {t('settings.bots.retry', 'Retry')}
-        </Button>
-      </div>
+      <TopicReadError
+        file={relativePath}
+        readError={file.readError}
+        offline={offline}
+        host={host}
+        onRetry={() => void file.refresh()}
+      />
     )
   }
   return (
@@ -71,14 +113,17 @@ function TopicDocumentEditor({
 
 export function BotTopicQuickLinks({
   home,
+  listing: listingProp,
   onSelectTopic
 }: {
   home: BotHome
+  listing?: BotMemoryTopics | null
   onSelectTopic: (name: string) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const listing = useBotMemoryTopics(home)
-  const names = listing ? [...listing.topics, ...(listing.archive ? [BOT_MEMORY_ARCHIVE] : [])] : []
+  const queried = useBotMemoryTopics(home, 0, listingProp === undefined)
+  const listing = listingProp === undefined ? queried : listingProp
+  const names = listBotTopicFileNames(listing)
   if (names.length === 0) {
     return null
   }
@@ -119,29 +164,65 @@ export function BotTopicQuickLinks({
 export function BotTopicFilesView({
   bot,
   home,
-  selectedTopic,
+  listing,
+  readError = null,
+  loadingTopics = false,
+  topicNames,
+  activeTopic,
+  beforeLeave: beforeLeaveProp,
   onSelectTopic,
+  onCreatedTopic,
   onRefreshTopics
 }: {
   bot: Bot
   home: BotHome
-  selectedTopic: string | null
+  listing: BotMemoryTopics | null
+  readError?: string | null
+  loadingTopics?: boolean
+  topicNames: readonly string[]
+  activeTopic: string | null
+  beforeLeave?: () => Promise<boolean>
   onSelectTopic: (name: string) => void
+  onCreatedTopic: (name: string) => void
   onRefreshTopics: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const listing = useBotMemoryTopics(home)
-  const names = listing ? [...listing.topics, ...(listing.archive ? [BOT_MEMORY_ARCHIVE] : [])] : []
-  const activeTopic =
-    selectedTopic && names.includes(selectedTopic) ? selectedTopic : (names[0] ?? null)
+  const guards = useContext(BotSettingsLeaveGuardContext)
+  const offline = useBotHostOffline(home.bot.hostId)
+  const host = useBotHostLabel(home.bot.hostId)
+  const [creating, setCreating] = useState(false)
+  const names = topicNames
 
-  useEffect(() => {
-    if (activeTopic && activeTopic !== selectedTopic) {
-      onSelectTopic(activeTopic)
+  const beforeLeave = (): Promise<boolean> =>
+    beforeLeaveProp ? beforeLeaveProp() : guards ? guards.ask() : Promise.resolve(true)
+
+  const handleSelectTopic = async (name: string): Promise<void> => {
+    if (name === activeTopic) {
+      return
     }
-  }, [activeTopic, onSelectTopic, selectedTopic])
+    if (await beforeLeave()) {
+      onSelectTopic(name)
+    }
+  }
 
-  if (listing === null) {
+  const handleCreated = (fileName: string): void => {
+    setCreating(false)
+    onCreatedTopic(fileName)
+  }
+
+  if (readError) {
+    return (
+      <TopicReadError
+        file="memory/"
+        readError={readError}
+        offline={offline}
+        host={host}
+        onRetry={onRefreshTopics}
+      />
+    )
+  }
+
+  if (listing === null || loadingTopics) {
     return (
       <div className="flex min-h-24 items-center justify-center gap-2 text-xs text-muted-foreground">
         <Loader2 className="size-4 animate-spin" />
@@ -152,17 +233,39 @@ export function BotTopicFilesView({
 
   if (names.length === 0 || !activeTopic) {
     return (
-      <div className="flex flex-col items-start gap-2 px-1 py-3 text-xs text-muted-foreground">
+      <div className="flex flex-col gap-2 px-1 py-3 text-xs text-muted-foreground">
         <p>
           {t(
             'ampStudio.memory.noTopics',
             'No topic files in memory/ yet. Ask the bot in a topic chat to distill notes into memory/<topic>.md.'
           )}
         </p>
-        <Button variant="ghost" size="xs" onClick={onRefreshTopics}>
-          <RefreshCw className="size-3.5" />
-          {t('ampStudio.memory.refresh', 'Refresh')}
-        </Button>
+        {creating ? (
+          <BotNewTopicFileForm
+            home={home}
+            existingNames={names}
+            beforeLeave={beforeLeave}
+            onCreated={handleCreated}
+            onCancel={() => setCreating(false)}
+          />
+        ) : (
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              disabled={offline}
+              onClick={() => setCreating(true)}
+            >
+              <Plus className="size-3.5" />
+              {t('ampStudio.memory.newTopic', 'New topic')}
+            </Button>
+            <Button type="button" variant="ghost" size="xs" onClick={onRefreshTopics}>
+              <RefreshCw className="size-3.5" />
+              {t('ampStudio.memory.refresh', 'Refresh')}
+            </Button>
+          </div>
+        )}
       </div>
     )
   }
@@ -176,7 +279,7 @@ export function BotTopicFilesView({
             <button
               key={name}
               type="button"
-              onClick={() => onSelectTopic(name)}
+              onClick={() => void handleSelectTopic(name)}
               className={cn(
                 'inline-flex h-6 max-w-full items-center gap-1 rounded-md px-2 font-mono text-2xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                 selected
@@ -188,9 +291,34 @@ export function BotTopicFilesView({
             </button>
           )
         })}
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="xs-compact"
+          disabled={offline}
+          onClick={() => setCreating((open) => !open)}
+        >
+          <Plus className="size-3" />
+          {t('ampStudio.memory.newTopic', 'New topic')}
+        </Button>
       </div>
 
-      <TopicDocumentEditor bot={bot} home={home} topicName={activeTopic} />
+      {creating ? (
+        <BotNewTopicFileForm
+          home={home}
+          existingNames={names}
+          beforeLeave={beforeLeave}
+          onCreated={handleCreated}
+          onCancel={() => setCreating(false)}
+        />
+      ) : null}
+
+      <TopicDocumentEditor
+        key={`${home.bot.hostId}\u0000${home.folderPath}\u0000${activeTopic}`}
+        bot={bot}
+        home={home}
+        topicName={activeTopic}
+      />
     </div>
   )
 }

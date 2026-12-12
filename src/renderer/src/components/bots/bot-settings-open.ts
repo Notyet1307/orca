@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store'
 import { openBotHome, readBots } from '@/lib/bot-catalog'
 import { botConnectorRowKey, openBotConnectorPage } from './bot-connector-page'
+import { openAmpBotMemoryFromSettingsLink } from '../amp-studio/amp-memory-focus-intent'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   type BotSettingsHost,
@@ -29,6 +30,9 @@ export function openBotSettingsPage(botId: string, place?: BotSettingsPlace): vo
 
 /** The bot's page with its panel's Activity tab showing its settings; false when its page can't open. */
 function openBotSettingsPanel(bot: Bot, place: BotSettingsPlace | undefined): boolean {
+  if (place === 'memory' || place === 'memory-history' || place === 'soul') {
+    return openAmpBotMemoryFromSettingsLink(bot, place)
+  }
   if (!openBotHome(bot)) {
     return false
   }

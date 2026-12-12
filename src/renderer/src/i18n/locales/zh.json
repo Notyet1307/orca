@@ -31801,16 +31801,23 @@
   },
   "ampStudio": {
     "memory": {
+      "createTopic": "创建",
+      "createTopicFailed": "创建主题文档失败。",
       "distillFromChat": "提炼记忆",
       "distillFromTopic": "提炼话题",
       "distillMemoryDraft": "请提炼当前话题已达成的关键决策与可复用事实，更新至 MEMORY.md（或对应的 memory/<topic>.md 主题文档），并简要说明变更内容。",
       "distillSoulDraft": "请提炼当前话题已商定的长期角色准则或协作边界，更新至 SOUL.md，并简要说明变更内容。",
       "distillTooltip": "在当前活跃话题输入框中预填指令，将讨论结论沉淀至记忆文档",
       "distillTopicFileDraft": "请提炼当前话题的结论，更新至 memory/{{file}}，并简要说明变更内容。",
+      "invalidTopicName": "仅支持字母、数字、点、短横线或下划线，且不能包含路径。",
       "loadingTopics": "正在读取主题文档…",
+      "newTopic": "新建主题",
+      "newTopicLabel": "新主题文档文件名",
+      "newTopicPlaceholder": "topic-name.md",
       "noTopics": "memory/ 下暂无主题文档。可在话题讨论后让 Bot 将专题结论沉淀至 memory/<topic>.md。",
       "refresh": "刷新",
       "sharedReadOnly": "Soul 与记忆文档归该 Bot 创建者所有，仅可在创建者的 Orca 上编辑。",
+      "topicAlreadyExists": "{{file}} 已存在。",
       "topicsTab": "主题",
       "viewInline": "查看"
     },

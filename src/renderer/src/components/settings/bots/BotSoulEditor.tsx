@@ -20,13 +20,15 @@ export function BotSoulEditor({
   fileName = SOUL_FILE,
   label,
   onOpenAsFile,
-  defaultMode
+  defaultMode,
+  flat = false
 }: {
   file: BotHomeFile & { disk: string }
   fileName?: string
   label: string
   onOpenAsFile?: () => void
   defaultMode?: 'read' | 'edit'
+  flat?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   // `base` is the disk text the draft started from; disk moving away from it is someone else's write.
@@ -141,10 +143,13 @@ export function BotSoulEditor({
 
       <div
         className={cn(
-          'flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-[10px] transition-colors',
+          'flex min-h-[360px] flex-1 flex-col overflow-hidden transition-colors',
           effectiveMode === 'edit'
-            ? 'border border-border bg-background focus-within:border-ring'
-            : 'bg-foreground/[0.035]'
+            ? cn(
+                flat ? 'rounded-md' : 'rounded-[10px]',
+                'border border-border bg-background focus-within:border-ring'
+              )
+            : !flat && 'rounded-[10px] bg-foreground/[0.035]'
         )}
       >
         <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3">

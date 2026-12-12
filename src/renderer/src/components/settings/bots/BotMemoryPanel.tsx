@@ -19,12 +19,16 @@ export function BotMemoryPanel({
   bot: listed,
   file,
   defaultTab = 'facts',
+  tab,
+  onTabChange,
   onOpenAsFile,
   children
 }: {
   bot: BotRef
   file: Pick<BotHomeFile, 'refresh'> & { disk: string }
   defaultTab?: 'facts' | 'history'
+  tab?: 'facts' | 'history'
+  onTabChange?: (next: 'facts' | 'history') => void
   onOpenAsFile?: () => void
   /** After the facts, on What it knows: the topic files. */
   children?: React.ReactNode
@@ -49,8 +53,19 @@ export function BotMemoryPanel({
   )
   const load = useCallback(() => readBotMemoryHistory(bot), [bot])
   const undo = useCallback((id: string) => undoBotMemoryChange(bot, id), [bot])
+  const tabProps =
+    tab !== undefined
+      ? {
+          value: tab,
+          onValueChange: (next: string) => {
+            if (next === 'facts' || next === 'history') {
+              onTabChange?.(next)
+            }
+          }
+        }
+      : { defaultValue: defaultTab }
   return (
-    <Tabs defaultValue={defaultTab}>
+    <Tabs {...tabProps}>
       <TabsList size="sm" className="w-full">
         <TabsTrigger value="facts">
           {t('settings.bots.memoryTabs.facts', 'What it knows')}
