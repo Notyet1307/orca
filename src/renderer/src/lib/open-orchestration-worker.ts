@@ -175,19 +175,23 @@ export function openOrchestrationWorker(worker: OpenableWorker, target: RuntimeC
     targetHostId
   })
   if (worker.chatSessionId && worker.worktreeId) {
-    void activateAiVaultStructuredSession(
-      { structuredSession: { workspaceId: worker.worktreeId, sessionId: worker.chatSessionId } },
-      undefined,
-      target
-    ).then((opened) => {
-      if (opened) {
-        alignOpenedWorkerWorkspaceHostAndOrigin({
-          expectedWorktreeId: worker.worktreeId,
-          targetHostId,
-          origin
-        })
-      }
-    })
+    const { chatSessionId, worktreeId } = worker
+    const openChat = (): Promise<boolean> =>
+      activateAiVaultStructuredSession(
+        { structuredSession: { workspaceId: worktreeId, sessionId: chatSessionId } },
+        { retry: openChat },
+        target
+      ).then((opened) => {
+        if (opened) {
+          alignOpenedWorkerWorkspaceHostAndOrigin({
+            expectedWorktreeId: worktreeId,
+            targetHostId,
+            origin
+          })
+        }
+        return opened
+      })
+    void openChat()
     return
   }
   // The host finds the terminal gone at lookup (no pane for its handle), or focus finds it gone.
@@ -201,19 +205,29 @@ export function openOrchestrationWorker(worker: OpenableWorker, target: RuntimeC
         })
       }
     })
-  void openOrchestrationDispatch(`dispatch:${worker.dispatchId}`, worker.title, target, {
-    open: { ...structuredSessionOpenFeedback, terminalGone },
-    terminal: {
-      gone: terminalGone,
-      lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, worker.title)
-    }
-  }).then(() => {
-    alignOpenedWorkerWorkspaceHostAndOrigin({
-      expectedWorktreeId: worker.worktreeId,
-      targetHostId,
-      origin
+  const openDispatch = (): Promise<void> =>
+    openOrchestrationDispatch(`dispatch:${worker.dispatchId}`, worker.title, target, {
+      open: {
+        ...structuredSessionOpenFeedback,
+        unavailable: (agent, context) =>
+          structuredSessionOpenFeedback.unavailable(
+            agent,
+            context?.retry ? { ...context, retry: () => void openDispatch() } : context
+          ),
+        terminalGone
+      },
+      terminal: {
+        gone: terminalGone,
+        lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, worker.title)
+      }
+    }).then(() => {
+      alignOpenedWorkerWorkspaceHostAndOrigin({
+        expectedWorktreeId: worker.worktreeId,
+        targetHostId,
+        origin
+      })
     })
-  })
+  void openDispatch()
 }
 
 /** The worker's conversation log, read only; `noLog` when there is none to show (the dead-pane notice by default). */

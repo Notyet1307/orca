@@ -15,6 +15,7 @@ import {
   useNativeChatNavigation,
   useNativeChatNavigationRequest
 } from '@/components/native-chat/viewport/navigation/use-native-chat-transcript-navigation'
+import { structuredSessionOpenFeedback } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import {
   targetBotLinkItem,
   useBotLinkItemTarget
@@ -92,14 +93,9 @@ const sampleRepo: Repo = makeRepo({
   displayName: 'scroll-video-lab'
 })
 
-const sampleWorktree = makeWorktree({
-  id: 'repo-scroll-lab::/Users/test/Developer/scroll-video-lab',
-  repoId: sampleRepo.id,
-  path: sampleRepo.path,
-  branch: 'main',
-  isMainWorktree: true,
-  displayName: 'main'
-})
+const sampleWorktree = makeMainWt(sampleRepo, { branch: 'main' })
+const makePersonKey = (accountId: string) =>
+  personWorkspaceKey({ folderWorkspaceId: bot.folderWorkspaceId, botId: bot.id, accountId })
 
 const featureWorktree = makeWorktree({
   id: 'repo-scroll-lab::/Users/test/orca/workspaces/scroll-video-lab/feat-polish',
@@ -136,13 +132,15 @@ function makeChatTab(
   groupId: string,
   worktreeId: string,
   label: string,
-  sortOrder: number
+  sortOrder: number,
+  executionHostId?: `runtime:${string}`
 ) {
   return {
     id,
     entityId,
     groupId,
     worktreeId,
+    ...(executionHostId ? { executionHostId } : {}),
     contentType: 'agent-session' as const,
     label,
     customLabel: null,
@@ -151,6 +149,39 @@ function makeChatTab(
     createdAt: sortOrder + 1,
     agentSessionAgent: 'claude' as const
   }
+}
+
+function setWorktreeChatTabs(
+  worktreeId: string,
+  groupId: string,
+  tabs: readonly ReturnType<typeof makeChatTab>[]
+): void {
+  const s = useAppStore.getState()
+  useAppStore.setState({
+    groupsByWorktree: {
+      ...s.groupsByWorktree,
+      [worktreeId]: [
+        {
+          id: groupId,
+          worktreeId,
+          activeTabId: tabs[0]?.id ?? null,
+          tabOrder: tabs.map((t) => t.id)
+        }
+      ]
+    },
+    activeGroupIdByWorktree: { ...s.activeGroupIdByWorktree, [worktreeId]: groupId },
+    unifiedTabsByWorktree: { ...s.unifiedTabsByWorktree, [worktreeId]: [...tabs] }
+  })
+}
+
+function stubRuntimeCall(
+  handler: (req: { method: string; params?: unknown }) => Promise<unknown>
+): void {
+  const existing: unknown = Reflect.get(window.api, 'runtime')
+  Reflect.set(window.api, 'runtime', {
+    ...(typeof existing === 'object' && existing !== null ? existing : {}),
+    call: handler
+  })
 }
 
 function setupBotNavigationHarness(): void {
@@ -191,25 +222,12 @@ function setupBotNavigationHarness(): void {
         name: bot.name,
         folderPath: `/Users/test/.orca/bots/${bot.folder}`
       })
-    ],
-    groupsByWorktree: {
-      [botWorktreeId]: [
-        {
-          id: 'g-bot',
-          worktreeId: botWorktreeId,
-          activeTabId: topicATabId,
-          tabOrder: [topicATabId, topicBTabId]
-        }
-      ]
-    },
-    activeGroupIdByWorktree: { [botWorktreeId]: 'g-bot' },
-    unifiedTabsByWorktree: {
-      [botWorktreeId]: [
-        makeChatTab(topicATabId, topicASessionId, 'g-bot', botWorktreeId, '建仓与流水线方案', 0),
-        makeChatTab(topicBTabId, topicBSessionId, 'g-bot', botWorktreeId, '协议重构讨论', 1)
-      ]
-    }
+    ]
   })
+  setWorktreeChatTabs(botWorktreeId, 'g-bot', [
+    makeChatTab(topicATabId, topicASessionId, 'g-bot', botWorktreeId, '建仓与流水线方案', 0),
+    makeChatTab(topicBTabId, topicBSessionId, 'g-bot', botWorktreeId, '协议重构讨论', 1)
+  ])
 }
 
 afterEach(() => {
@@ -252,11 +270,7 @@ describe('AMP Studio navigation origin and identity invariants', () => {
       '待补充的验收备注草稿'
     )
 
-    const teammateKey = personWorkspaceKey({
-      folderWorkspaceId: bot.folderWorkspaceId,
-      botId: bot.id,
-      accountId: 'teammate'
-    })
+    const teammateKey = makePersonKey('teammate')
     const teammateHost = teammateViewHostId(teammateKey)
     const teammateSideSession = 'sess-teammate-side'
     const teammateSideTab = structuredAgentSessionTabId(teammateSideSession)
@@ -284,39 +298,19 @@ describe('AMP Studio navigation origin and identity invariants', () => {
       activeView: 'terminal',
       activeWorktreeId: teammateKey,
       activeWorkspaceKey: teammateKey,
-      activeWorkspaceExecutionHostId: teammateHost,
-      groupsByWorktree: {
-        ...useAppStore.getState().groupsByWorktree,
-        [teammateKey]: [
-          {
-            id: 'g-teammate',
-            worktreeId: teammateKey,
-            activeTabId: teammateSideTab,
-            tabOrder: [teammateSideTab]
-          }
-        ]
-      },
-      activeGroupIdByWorktree: {
-        ...useAppStore.getState().activeGroupIdByWorktree,
-        [teammateKey]: 'g-teammate'
-      },
-      unifiedTabsByWorktree: {
-        ...useAppStore.getState().unifiedTabsByWorktree,
-        [teammateKey]: [
-          {
-            ...makeChatTab(
-              teammateSideTab,
-              teammateSideSession,
-              'g-teammate',
-              teammateKey,
-              'Teammate topic',
-              0
-            ),
-            executionHostId: teammateHost
-          }
-        ]
-      }
+      activeWorkspaceExecutionHostId: teammateHost
     })
+    setWorktreeChatTabs(teammateKey, 'g-teammate', [
+      makeChatTab(
+        teammateSideTab,
+        teammateSideSession,
+        'g-teammate',
+        teammateKey,
+        'Teammate topic',
+        0,
+        teammateHost
+      )
+    ])
 
     expect(openRepoWorkspaceFromBotChat(sampleRepo, { messageItemId: 'msg-99' })).toBe(true)
     expect(readAmpNavigationOrigin(sampleWorktree.id, 'local')).toMatchObject({
@@ -639,14 +633,9 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     expect(ownerLookup.get('release')?.chatId).toBe('owner-release')
     expect(ownerLookup.get('triage')).toBeUndefined()
 
-    const aliceWorkspaceKey = personWorkspaceKey({
-      folderWorkspaceId: bot.folderWorkspaceId,
-      botId: bot.id,
-      accountId: 'acct-alice'
-    })
-    expect(activeTopicOwnerAccountId(resolveWorkspaceAgent([bot], aliceWorkspaceKey))).toBe(
-      'acct-alice'
-    )
+    expect(
+      activeTopicOwnerAccountId(resolveWorkspaceAgent([bot], makePersonKey('acct-alice')))
+    ).toBe('acct-alice')
     expect(buildTopicLookup(chats, 'acct-alice').get('release')?.chatId).toBe('alice-release')
 
     const aliceBotCopy = {
@@ -656,14 +645,11 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     expect(activeTopicOwnerAccountId(resolveWorkspaceAgent([aliceBotCopy], botWorktreeId))).toBe(
       'acct-alice'
     )
-    const ownerViewKey = personWorkspaceKey({
-      folderWorkspaceId: bot.folderWorkspaceId,
-      botId: bot.id,
-      accountId: OWNER_VIEW_ACCOUNT
-    })
-    expect(activeTopicOwnerAccountId(resolveWorkspaceAgent([aliceBotCopy], ownerViewKey))).toBe(
-      OWNER_VIEW_ACCOUNT
-    )
+    expect(
+      activeTopicOwnerAccountId(
+        resolveWorkspaceAgent([aliceBotCopy], makePersonKey(OWNER_VIEW_ACCOUNT))
+      )
+    ).toBe(OWNER_VIEW_ACCOUNT)
   })
 
   it('keeps paired-host worker terminal open and return aligned across active host and null-host terminal reveal', async () => {
@@ -740,16 +726,18 @@ describe('AMP Studio navigation origin and identity invariants', () => {
       terminalLayoutsByTabId: {}
     })
 
-    openOrchestrationWorker(
-      {
-        dispatchId: 'disp-mini-1',
-        title: 'Mini worker',
-        worktreeId: miniWt.id,
-        chatSessionId: null,
-        host: 'local'
-      },
-      { kind: 'environment', environmentId: 'mini' }
-    )
+    const open = (
+      dispatchId: string,
+      worktreeId: string,
+      chatSessionId: string | null,
+      target: { kind: 'local' } | { kind: 'environment'; environmentId: string }
+    ) =>
+      openOrchestrationWorker(
+        { dispatchId, title: dispatchId, worktreeId, chatSessionId, host: 'local' },
+        target
+      )
+
+    open('disp-mini-1', miniWt.id, null, { kind: 'environment', environmentId: 'mini' })
 
     await waitFor(() => {
       expect(useAppStore.getState().activeWorktreeId).toBe(miniWt.id)
@@ -766,7 +754,6 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     })
     expect(readAmpNavigationOrigin(miniWt.id, null)?.originHostId).toBe('runtime:mini')
     expect(readAmpNavigationOrigin(miniWt.id, 'local')).toBeNull()
-
     expect(
       returnToAmpNavigationOrigin(miniWt.id, useAppStore.getState().activeWorkspaceExecutionHostId)
     ).toBe(true)
@@ -790,29 +777,14 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     const transcriptReply = new Promise((resolve) => {
       resolveTranscript = resolve
     })
-    const existingRuntime: unknown = Reflect.get(window.api, 'runtime')
-    Reflect.set(window.api, 'runtime', {
-      ...(typeof existingRuntime === 'object' && existingRuntime !== null ? existingRuntime : {}),
-      call: async ({ method }: { method: string }) => {
-        if (method === 'orchestration.partyOpen' || method === 'orchestration.partyLocation') {
-          return { ok: true, result: { location: null, lost: 'terminal' } }
-        }
-        if (method === 'orchestration.workerTranscript') {
-          return transcriptReply
-        }
-        return { ok: true, result: {} }
-      }
-    })
-    openOrchestrationWorker(
-      {
-        dispatchId: 'disp-local-gone',
-        title: 'Gone worker',
-        worktreeId: sampleWorktree.id,
-        chatSessionId: null,
-        host: 'local'
-      },
-      { kind: 'local' }
+    stubRuntimeCall(async ({ method }) =>
+      method === 'orchestration.partyOpen' || method === 'orchestration.partyLocation'
+        ? { ok: true, result: { location: null, lost: 'terminal' } }
+        : method === 'orchestration.workerTranscript'
+          ? transcriptReply
+          : { ok: true, result: {} }
     )
+    open('disp-local-gone', sampleWorktree.id, null, { kind: 'local' })
     await Promise.resolve()
     await Promise.resolve()
     resolveTranscript({ ok: true, result: { transcript: null } })
@@ -824,6 +796,38 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     )
     expect(returnToAmpNavigationOrigin(sampleWorktree.id, 'local')).toBe(true)
     expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
+
+    resetAllAmpNavigationOrigins()
+    let retryOpen: (() => void) | undefined
+    const unavailableSpy = vi
+      .spyOn(structuredSessionOpenFeedback, 'unavailable')
+      .mockImplementation((_agent, context) => {
+        retryOpen = context?.retry
+      })
+    const workerChatId = 'sess-worker-chat'
+    const workerChatTabId = structuredAgentSessionTabId(workerChatId)
+    stubRuntimeCall(async () => ({ ok: false, error: { code: 'unreachable', message: 'offline' } }))
+    try {
+      open('disp-chat-retry', sampleWorktree.id, workerChatId, { kind: 'local' })
+      await waitFor(() => {
+        expect(retryOpen).toBeTypeOf('function')
+      })
+      expect(readAmpNavigationOrigin(sampleWorktree.id, 'local')).toBeNull()
+      setWorktreeChatTabs(sampleWorktree.id, 'g-wt', [
+        makeChatTab(workerChatTabId, workerChatId, 'g-wt', sampleWorktree.id, 'Worker chat', 0)
+      ])
+      retryOpen?.()
+      await waitFor(() => {
+        expect(useAppStore.getState().activeWorktreeId).toBe(sampleWorktree.id)
+      })
+      expect(readAmpNavigationOrigin(sampleWorktree.id, 'local')?.originSessionId).toBe(
+        topicASessionId
+      )
+      expect(returnToAmpNavigationOrigin(sampleWorktree.id, 'local')).toBe(true)
+      expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
+    } finally {
+      unavailableSpy.mockRestore()
+    }
   })
 
   it('resolves explicit <repo>:<branch> refs by exact case-sensitive git branch without displayName shadowing', () => {
