@@ -72,6 +72,20 @@ const makeRepo = (overrides: Partial<Repo> & Pick<Repo, 'id' | 'path' | 'display
   ...overrides
 })
 
+const makeMainWt = (
+  repo: Pick<Repo, 'id' | 'path'>,
+  overrides: Partial<Parameters<typeof makeWorktree>[0]> = {}
+) =>
+  makeWorktree({
+    id: `${repo.id}::${repo.path}`,
+    repoId: repo.id,
+    path: repo.path,
+    branch: 'refs/heads/main',
+    isMainWorktree: true,
+    displayName: 'main',
+    ...overrides
+  })
+
 const sampleRepo: Repo = makeRepo({
   id: 'repo-scroll-lab',
   path: '/Users/test/Developer/scroll-video-lab',
@@ -437,24 +451,8 @@ describe('AMP Studio navigation origin and identity invariants', () => {
       addedAt: 2,
       executionHostId: 'runtime:mini'
     })
-    const localWt = makeWorktree({
-      id: 'api::/Users/test/local/api',
-      repoId: 'api',
-      path: localTwin.path,
-      branch: 'refs/heads/main',
-      isMainWorktree: true,
-      displayName: 'main',
-      hostId: 'local'
-    })
-    const remoteWt = makeWorktree({
-      id: 'api::/mini/api',
-      repoId: 'api',
-      path: remoteTwin.path,
-      branch: 'refs/heads/main',
-      isMainWorktree: true,
-      displayName: 'main',
-      hostId: 'runtime:mini'
-    })
+    const localWt = makeMainWt(localTwin, { hostId: 'local' })
+    const remoteWt = makeMainWt(remoteTwin, { hostId: 'runtime:mini' })
 
     for (const [reposOrder, wtOrder] of [
       [
@@ -525,25 +523,11 @@ describe('AMP Studio navigation origin and identity invariants', () => {
       addedAt: 2,
       connectionId: 'dev'
     })
-    const pairedSshWt = makeWorktree({
-      id: 'api::/srv/api',
-      repoId: 'api',
-      path: '/srv/api',
-      branch: 'refs/heads/main',
-      isMainWorktree: true,
-      displayName: 'main',
+    const pairedSshWt = makeMainWt(pairedSshRepo, {
       hostId: 'ssh:dev',
       runtimeOwnerEnvironmentId: 'hub'
     })
-    const directSshWt = makeWorktree({
-      id: 'api::/srv/api',
-      repoId: 'api',
-      path: '/srv/api',
-      branch: 'refs/heads/main',
-      isMainWorktree: true,
-      displayName: 'main',
-      hostId: 'ssh:dev'
-    })
+    const directSshWt = makeMainWt(directSshRepo, { hostId: 'ssh:dev' })
 
     const repos = [directSshRepo, pairedSshRepo]
     const worktreesByRepo = { api: [directSshWt, pairedSshWt] }
@@ -570,7 +554,6 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     expect(returnToAmpNavigationOrigin(pairedSshWt.id, 'runtime:hub')).toBe(true)
     expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
 
-    // Ambiguous direct SSH twin without detected fallback is refused by activation and records no origin.
     expect(openRepoWorkspaceFromBotChat(directSshRepo, { messageItemId: 'msg-direct' })).toBe(false)
     expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
     expect(readAmpNavigationOrigin(directSshWt.id, 'ssh:dev')).toBeNull()
@@ -608,24 +591,8 @@ describe('AMP Studio navigation origin and identity invariants', () => {
       addedAt: 2,
       executionHostId: 'local'
     })
-    const wslWt = makeWorktree({
-      id: 'api::/work/api',
-      repoId: 'api',
-      path: '/work/api',
-      branch: 'refs/heads/main',
-      isMainWorktree: true,
-      displayName: 'main',
-      hostId: 'runtime:wsl:dev'
-    })
-    const localWt = makeWorktree({
-      id: 'api::/work/service-api',
-      repoId: 'api',
-      path: '/work/service-api',
-      branch: 'refs/heads/main',
-      isMainWorktree: true,
-      displayName: 'main',
-      hostId: 'local'
-    })
+    const wslWt = makeMainWt(wslTwin, { hostId: 'runtime:wsl:dev' })
+    const localWt = makeMainWt(localTwin, { hostId: 'local' })
 
     expect(
       selectWorktreesForRepoRegistration({ api: [localWt, wslWt] }, [localTwin, wslTwin], wslTwin)
@@ -717,13 +684,7 @@ describe('AMP Studio navigation origin and identity invariants', () => {
       displayName: 'Mini API',
       executionHostId: 'runtime:mini'
     })
-    const miniWt = makeWorktree({
-      id: 'api::/mini/api',
-      repoId: 'api',
-      path: '/mini/api',
-      branch: 'refs/heads/main',
-      isMainWorktree: true,
-      displayName: 'main',
+    const miniWt = makeMainWt(miniRepo, {
       hostId: 'runtime:mini',
       runtimeOwnerEnvironmentId: 'mini'
     })
@@ -823,6 +784,46 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     publishBots([], undefined, 'runtime:mini')
     setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
     clearRuntimeCompatibilityCache()
+
+    setupBotNavigationHarness()
+    let resolveTranscript!: (value: unknown) => void
+    const transcriptReply = new Promise((resolve) => {
+      resolveTranscript = resolve
+    })
+    const existingRuntime: unknown = Reflect.get(window.api, 'runtime')
+    Reflect.set(window.api, 'runtime', {
+      ...(typeof existingRuntime === 'object' && existingRuntime !== null ? existingRuntime : {}),
+      call: async ({ method }: { method: string }) => {
+        if (method === 'orchestration.partyOpen' || method === 'orchestration.partyLocation') {
+          return { ok: true, result: { location: null, lost: 'terminal' } }
+        }
+        if (method === 'orchestration.workerTranscript') {
+          return transcriptReply
+        }
+        return { ok: true, result: {} }
+      }
+    })
+    openOrchestrationWorker(
+      {
+        dispatchId: 'disp-local-gone',
+        title: 'Gone worker',
+        worktreeId: sampleWorktree.id,
+        chatSessionId: null,
+        host: 'local'
+      },
+      { kind: 'local' }
+    )
+    await Promise.resolve()
+    await Promise.resolve()
+    resolveTranscript({ ok: true, result: { transcript: null } })
+    await waitFor(() => {
+      expect(useAppStore.getState().activeWorktreeId).toBe(sampleWorktree.id)
+    })
+    expect(readAmpNavigationOrigin(sampleWorktree.id, 'local')?.originSessionId).toBe(
+      topicASessionId
+    )
+    expect(returnToAmpNavigationOrigin(sampleWorktree.id, 'local')).toBe(true)
+    expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
   })
 
   it('resolves explicit <repo>:<branch> refs by exact case-sensitive git branch without displayName shadowing', () => {

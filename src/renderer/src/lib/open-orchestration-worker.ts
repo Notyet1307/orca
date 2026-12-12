@@ -142,7 +142,10 @@ function alignOpenedWorkerWorkspaceHostAndOrigin({
 /** A worker whose terminal is gone and has no log to show opens its workspace, where its work is. Only a workspace its
  *  record places on the host that answered: a federated worker's is on another computer, and a row without a record
  *  gets the notice. */
-function revealWorkspaceOfGoneTerminal(worker: OpenableWorker, target: RuntimeClientTarget): void {
+function revealWorkspaceOfGoneTerminal(
+  worker: OpenableWorker,
+  target: RuntimeClientTarget
+): boolean {
   const outcome =
     worker.host === 'local' && worker.worktreeId
       ? activateAndRevealWorkspaceWithOutcome(worker.worktreeId, {
@@ -154,12 +157,13 @@ function revealWorkspaceOfGoneTerminal(worker: OpenableWorker, target: RuntimeCl
         })
       : null
   if (outcome && 'opened' in outcome) {
-    return
+    return true
   }
   // Activation that refused has said why itself.
   if (!outcome?.refused.failureNotified) {
     showAgentPaneUnavailable()
   }
+  return false
 }
 
 /** Opens the worker's chat tab, else the worker through its Dispatch, so a terminal Orca closed reopens;
@@ -188,9 +192,15 @@ export function openOrchestrationWorker(worker: OpenableWorker, target: RuntimeC
   }
   // The host finds the terminal gone at lookup (no pane for its handle), or focus finds it gone.
   const terminalGone = (): void =>
-    void openWorkerTranscript(worker.dispatchId, target, () =>
-      revealWorkspaceOfGoneTerminal(worker, target)
-    )
+    void openWorkerTranscript(worker.dispatchId, target, () => {
+      if (revealWorkspaceOfGoneTerminal(worker, target)) {
+        alignOpenedWorkerWorkspaceHostAndOrigin({
+          expectedWorktreeId: worker.worktreeId,
+          targetHostId,
+          origin
+        })
+      }
+    })
   void openOrchestrationDispatch(`dispatch:${worker.dispatchId}`, worker.title, target, {
     open: { ...structuredSessionOpenFeedback, terminalGone },
     terminal: {
