@@ -3,6 +3,7 @@ import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activ
 import { targetBotLinkItemWithTopFallback } from '@/lib/agent-session/open/bot-link-item-target'
 import {
   activateStructuredAgentSessionById,
+  activateStructuredAgentSessionTab,
   findStructuredAgentSessionTab
 } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { openBotHome, openBotHomeTab, readBots } from '@/lib/bot-catalog'
@@ -14,6 +15,7 @@ import {
   canonicalExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { resolveActiveWorkspaceAgent } from './amp-workspace-identity'
 
 export type AmpNavigationOrigin = {
@@ -47,13 +49,41 @@ function openOriginWorkspace(origin: AmpNavigationOrigin, bot: Bot | undefined):
       )
 }
 
-function deliverOriginFocus(origin: AmpNavigationOrigin): void {
+function deliverOriginFocus(origin: AmpNavigationOrigin, tabId: string | null): void {
   if (origin.originSessionId) {
     targetBotLinkItemWithTopFallback(origin.originSessionId, origin.originMessageItemId)
   }
-  if (origin.originTabId) {
-    requestNativeChatComposerFocus(origin.originTabId, { revealDraft: true })
+  if (tabId) {
+    requestNativeChatComposerFocus(tabId, { revealDraft: true })
   }
+}
+
+function findLandedSessionTab(sessionId: string): { tab: Tab; isActiveTab: boolean } | null {
+  const state = useAppStore.getState()
+  const activeWorktreeId = state.activeWorktreeId
+  if (!activeWorktreeId) {
+    return null
+  }
+  const tabs = state.unifiedTabsByWorktree[activeWorktreeId] ?? []
+  const activeGroupId = state.activeGroupIdByWorktree[activeWorktreeId]
+  const activeGroup = (state.groupsByWorktree[activeWorktreeId] ?? []).find(
+    (group) => group.id === activeGroupId
+  )
+  const activeTab = activeGroup?.activeTabId
+    ? tabs.find(
+        (tab) =>
+          tab.id === activeGroup.activeTabId &&
+          tab.contentType === 'agent-session' &&
+          tab.entityId === sessionId
+      )
+    : null
+  if (activeTab) {
+    return { tab: activeTab, isActiveTab: true }
+  }
+  const matchingTab = tabs.find(
+    (tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId
+  )
+  return matchingTab ? { tab: matchingTab, isActiveTab: false } : null
 }
 
 export function executeReturnToAmpNavigationOrigin(origin: AmpNavigationOrigin): boolean {
@@ -66,14 +96,12 @@ export function executeReturnToAmpNavigationOrigin(origin: AmpNavigationOrigin):
   const sessionId = origin.originSessionId
   if (sessionId) {
     const ownerTarget = ipcOrRuntimeTargetForHostId(origin.originHostId) ?? undefined
-    const hasOpenTab = Boolean(
-      findStructuredAgentSessionTab(useAppStore.getState().unifiedTabsByWorktree, {
-        workspaceId: origin.originWorktreeId,
-        sessionId,
-        target: ownerTarget
-      })
-    )
-    if (!hasOpenTab) {
+    const openTab = findStructuredAgentSessionTab(useAppStore.getState().unifiedTabsByWorktree, {
+      workspaceId: origin.originWorktreeId,
+      sessionId,
+      target: ownerTarget
+    })
+    if (!openTab) {
       const reopen = (): Promise<boolean> =>
         activateAiVaultStructuredSession(
           {
@@ -86,28 +114,59 @@ export function executeReturnToAmpNavigationOrigin(origin: AmpNavigationOrigin):
           if (!opened) {
             return false
           }
-          if (useAppStore.getState().activeWorktreeId !== origin.originWorktreeId) {
-            openOriginWorkspace(origin, bot)
+          // Preserve twin-row or reopened landing instead of forcing the closed origin workspace.
+          const landed = findLandedSessionTab(sessionId)
+          if (landed) {
+            const currentState = useAppStore.getState()
+            if (currentState.activeView !== 'terminal') {
+              currentState.setActiveView('terminal')
+            }
+            if (!landed.isActiveTab) {
+              activateStructuredAgentSessionTab({
+                worktreeId: landed.tab.worktreeId,
+                tabId: landed.tab.id,
+                target: landed.tab.worktreeId === origin.originWorktreeId ? ownerTarget : undefined
+              })
+            }
+            deliverOriginFocus(origin, landed.tab.id)
+            return true
           }
-          deliverOriginFocus(origin)
+          const restoredTab = findStructuredAgentSessionTab(
+            useAppStore.getState().unifiedTabsByWorktree,
+            {
+              workspaceId: origin.originWorktreeId,
+              sessionId,
+              target: ownerTarget
+            }
+          )
+          if (
+            !restoredTab ||
+            !openOriginWorkspace(origin, bot) ||
+            !activateStructuredAgentSessionTab({
+              worktreeId: origin.originWorktreeId,
+              tabId: restoredTab.id,
+              target: ownerTarget
+            })
+          ) {
+            return false
+          }
+          deliverOriginFocus(origin, restoredTab.id)
           return true
         })
       void reopen()
       return false
     }
-    if (!openOriginWorkspace(origin, bot)) {
-      return false
-    }
     if (
-      !activateStructuredAgentSessionById({
+      !openOriginWorkspace(origin, bot) ||
+      !activateStructuredAgentSessionTab({
         worktreeId: origin.originWorktreeId,
-        sessionId,
+        tabId: openTab.id,
         target: ownerTarget
       })
     ) {
       return false
     }
-    deliverOriginFocus(origin)
+    deliverOriginFocus(origin, openTab.id)
     return true
   }
 
@@ -129,6 +188,6 @@ export function executeReturnToAmpNavigationOrigin(origin: AmpNavigationOrigin):
   } else if (bot) {
     void openBotHomeTab(bot)
   }
-  deliverOriginFocus(origin)
+  deliverOriginFocus(origin, origin.originTabId)
   return true
 }

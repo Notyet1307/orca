@@ -20,6 +20,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import {
   openRepoWorkspaceFromBotChat,
   readAmpNavigationOrigin,
+  recordAmpNavigationOrigin,
   resetAllAmpNavigationOrigins,
   returnToAmpNavigationOrigin
 } from './navigation-origin'
@@ -396,6 +397,56 @@ describe('AMP Studio worker open and closed-tab origin return invariants', () =>
         itemId: 'msg-closed',
         fallback: 'top'
       })
+
+      setupBotHarness()
+      useBotLinkItemTarget.setState({ target: null, prompt: null })
+      const sharedFolderId = `shared~share1~${bot.folderWorkspaceId}`
+      const sharedBotWorktreeId = folderWorkspaceKey(sharedFolderId)
+      useAppStore.setState({
+        folderWorkspaces: [
+          makeFolderWorkspace({
+            id: bot.folderWorkspaceId,
+            projectGroupId: 'bots',
+            name: bot.name,
+            folderPath: `/Users/test/.orca/bots/${bot.folder}`
+          }),
+          makeFolderWorkspace({
+            id: sharedFolderId,
+            projectGroupId: 'bots',
+            name: bot.name,
+            folderPath: '/Users/test/.orca/bots/shared-bot'
+          })
+        ],
+        activeWorktreeId: sampleWorktree.id,
+        activeWorkspaceExecutionHostId: 'local'
+      })
+      setWorktreeChatTabs(sharedBotWorktreeId, 'g-shared', [['sess-home', 'Home']])
+      setWorktreeChatTabs(botWorktreeId, 'g-bot', [[topicASessionId, '建仓与流水线方案']])
+      recordAmpNavigationOrigin(sampleWorktree.id, 'local', {
+        botId: bot.id,
+        botName: bot.name,
+        botHostId: 'local',
+        isOwnWorkspace: false,
+        originWorktreeId: sharedBotWorktreeId,
+        originHostId: 'local',
+        originTabId: 'stale-shared-tab',
+        originSessionId: topicASessionId,
+        originMessageItemId: 'msg-42',
+        topicLabel: '建仓与流水线方案',
+        recordedAt: 1
+      })
+      expect(returnToAmpNavigationOrigin(sampleWorktree.id, 'local')).toBe(false)
+      await waitFor(() =>
+        expect(useBotLinkItemTarget.getState().target).toEqual({
+          sessionId: topicASessionId,
+          itemId: 'msg-42',
+          fallback: 'top'
+        })
+      )
+      expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
+      expect(useAppStore.getState().groupsByWorktree[botWorktreeId]?.[0]?.activeTabId).toBe(
+        topicATabId
+      )
     } finally {
       unavailableSpy.mockRestore()
     }
