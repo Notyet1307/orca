@@ -8,6 +8,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import {
+  findTerminalHandleTarget,
   focusRendererTerminalHandle,
   focusRuntimeTerminalHandle
 } from '@/components/terminal-pane/links/handles/terminal-handle-links'
@@ -164,28 +165,18 @@ export async function focusTerminalOutcome(
   environmentId: string | null,
   feedback: { gone?: () => void; lookupFailure: (failure: LookupFailure) => void }
 ): Promise<OpenedDispatchOutcome> {
-  const focused = await focusTerminal(handle, environmentId, feedback)
-  return focused
-    ? {
-        opened: true,
-        targetHostId: environmentId
-          ? toRuntimeExecutionHostId(environmentId)
-          : LOCAL_EXECUTION_HOST_ID
-      }
-    : { opened: false }
-}
-
-export async function focusTerminal(
-  handle: string,
-  environmentId: string | null,
-  feedback: { gone?: () => void; lookupFailure: (failure: LookupFailure) => void }
-): Promise<boolean> {
-  if (focusRendererTerminalHandle(handle, environmentId)) {
-    return true
+  const targetHostId = environmentId
+    ? toRuntimeExecutionHostId(environmentId)
+    : LOCAL_EXECUTION_HOST_ID
+  const localTarget = findTerminalHandleTarget(handle, useAppStore.getState(), environmentId)
+  if (localTarget && focusRendererTerminalHandle(handle, environmentId)) {
+    return { opened: true, worktreeId: localTarget.worktreeId, targetHostId }
   }
   try {
-    await focusRuntimeTerminalHandle(handle, environmentId)
-    return true
+    const focus = await focusRuntimeTerminalHandle(handle, environmentId)
+    return focus?.navigated === true && focus.worktreeId
+      ? { opened: true, worktreeId: focus.worktreeId, targetHostId }
+      : { opened: false }
   } catch (error) {
     if (provesTerminalGone(error)) {
       const gone = feedback.gone ?? showAgentPaneUnavailable
@@ -193,8 +184,16 @@ export async function focusTerminal(
     } else {
       feedback.lookupFailure(isRuntimeCompatBlockError(error) ? 'update' : 'unreachable')
     }
-    return false
+    return { opened: false }
   }
+}
+
+export async function focusTerminal(
+  handle: string,
+  environmentId: string | null,
+  feedback: { gone?: () => void; lookupFailure: (failure: LookupFailure) => void }
+): Promise<boolean> {
+  return (await focusTerminalOutcome(handle, environmentId, feedback)).opened
 }
 
 export function showLookupFailure(

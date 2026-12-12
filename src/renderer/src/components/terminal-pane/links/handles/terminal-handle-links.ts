@@ -7,6 +7,7 @@ import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import type { RuntimeTerminalFocus } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   buildWrappedLogicalLine,
   rangeForParsedFileLink
@@ -297,11 +298,17 @@ function getTerminalHandleFocusHint(showActions: boolean): string {
 export async function focusRuntimeTerminalHandle(
   handle: string,
   runtimeEnvironmentId: string | null
-): Promise<void> {
+): Promise<RuntimeTerminalFocus | null> {
   const environmentId = runtimeEnvironmentId?.trim()
   const target = environmentId
     ? ({ kind: 'environment', environmentId } as const)
     : ({ kind: 'local' } as const)
   // Main owns term_* mapping; resolve through terminal.focus on click instead of mirroring hover state.
-  await callRuntimeRpc(target, 'terminal.focus', { terminal: handle, navigation: 'host' })
+  const reply = await callRuntimeRpc<
+    { focus?: RuntimeTerminalFocus } | RuntimeTerminalFocus | undefined
+  >(target, 'terminal.focus', { terminal: handle, navigation: 'host' })
+  if (!reply || typeof reply !== 'object') {
+    return null
+  }
+  return 'focus' in reply ? (reply.focus ?? null) : 'worktreeId' in reply ? reply : null
 }
