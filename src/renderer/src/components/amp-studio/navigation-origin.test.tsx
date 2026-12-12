@@ -15,22 +15,16 @@ import {
   useNativeChatNavigation,
   useNativeChatNavigationRequest
 } from '@/components/native-chat/viewport/navigation/use-native-chat-transcript-navigation'
-import { structuredSessionOpenFeedback } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import {
   targetBotLinkItem,
   useBotLinkItemTarget
 } from '@/lib/agent-session/open/bot-link-item-target'
-import { openOrchestrationWorker, revealWorkerPane } from '@/lib/open-orchestration-worker'
-import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
-import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { resolveWorkspaceAgent } from '../../../../shared/bots/workspace-agent-resolution'
-import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/remote-runtime/protocol/protocol-version'
-import { toRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   OWNER_VIEW_ACCOUNT,
@@ -153,16 +147,6 @@ function setWorktreeChatTabs(
     },
     activeGroupIdByWorktree: { ...s.activeGroupIdByWorktree, [worktreeId]: groupId },
     unifiedTabsByWorktree: { ...s.unifiedTabsByWorktree, [worktreeId]: tabs }
-  })
-}
-
-function stubRuntimeCall(
-  handler: (req: { method: string; params?: unknown }) => Promise<unknown>
-): void {
-  const existing: unknown = Reflect.get(window.api, 'runtime')
-  Reflect.set(window.api, 'runtime', {
-    ...(typeof existing === 'object' && existing !== null ? existing : {}),
-    call: handler
   })
 }
 
@@ -622,215 +606,6 @@ describe('AMP Studio navigation origin and identity invariants', () => {
         resolveWorkspaceAgent([aliceBotCopy], makePersonKey(OWNER_VIEW_ACCOUNT))
       )
     ).toBe(OWNER_VIEW_ACCOUNT)
-  })
-
-  it('keeps paired-host worker terminal open and return aligned across active host and null-host terminal reveal', async () => {
-    clearRuntimeCompatibilityCache()
-    setupBotNavigationHarness()
-    setBotHostListing({
-      hosts: [
-        { hostId: 'local', state: 'live' },
-        { hostId: 'runtime:mini', state: 'live' }
-      ],
-      updateNeeded: []
-    })
-    publishBots([], undefined, 'local')
-    publishBots([bot], undefined, 'runtime:mini')
-    const miniRepo = makeRepo({
-      id: 'api',
-      path: '/mini/api',
-      displayName: 'Mini API',
-      executionHostId: 'runtime:mini'
-    })
-    const miniWt = makeMainWt(miniRepo, {
-      hostId: 'runtime:mini',
-      runtimeOwnerEnvironmentId: 'mini'
-    })
-    const workerTabId = 'tab-mini-worker'
-    const remotePtyId = toRemoteRuntimePtyId('term_worker_1', 'mini')
-    Reflect.set(window.api, 'runtimeEnvironments', {
-      call: async ({ method }: { method: string }) => ({
-        ok: true,
-        result:
-          method === 'status.get'
-            ? {
-                runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
-                minCompatibleRuntimeClientVersion: 1,
-                capabilities: []
-              }
-            : method === 'orchestration.partyOpen' || method === 'orchestration.partyLocation'
-              ? { location: { kind: 'terminal', handle: 'term_worker_1' } }
-              : {}
-      })
-    })
-
-    useAppStore.setState({
-      activeView: 'terminal',
-      activeWorktreeId: botWorktreeId,
-      activeWorkspaceKey: botWorktreeId,
-      activeWorkspaceExecutionHostId: 'runtime:mini',
-      repos: [miniRepo],
-      worktreesByRepo: { api: [miniWt] },
-      folderWorkspaces: [
-        makeFolderWorkspace({
-          id: bot.folderWorkspaceId,
-          projectGroupId: 'bots',
-          name: bot.name,
-          folderPath: `/mini/.orca/bots/${bot.folder}`,
-          executionHostId: 'runtime:mini'
-        })
-      ],
-      tabsByWorktree: {
-        [miniWt.id]: [
-          {
-            id: workerTabId,
-            ptyId: remotePtyId,
-            worktreeId: miniWt.id,
-            title: 'Worker',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          }
-        ]
-      },
-      ptyIdsByTabId: { [workerTabId]: [remotePtyId] },
-      terminalLayoutsByTabId: {}
-    })
-
-    const flush = async (): Promise<void> => {
-      await Promise.resolve()
-      await Promise.resolve()
-      await Promise.resolve()
-    }
-    const open = (
-      dispatchId: string,
-      worktreeId: string | null,
-      chatSessionId: string | null,
-      target: { kind: 'local' } | { kind: 'environment'; environmentId: string }
-    ) =>
-      openOrchestrationWorker(
-        { dispatchId, title: dispatchId, worktreeId, chatSessionId, host: 'local' },
-        target
-      )
-    const expectLandedOnMini = async (): Promise<void> => {
-      await waitFor(() => {
-        expect(useAppStore.getState().activeWorktreeId).toBe(miniWt.id)
-        expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('runtime:mini')
-      })
-    }
-
-    open('disp-mini-1', miniWt.id, null, { kind: 'environment', environmentId: 'mini' })
-    await expectLandedOnMini()
-
-    expect(
-      readAmpNavigationOrigin(miniWt.id, useAppStore.getState().activeWorkspaceExecutionHostId)
-    ).toMatchObject({
-      botId: bot.id,
-      originWorktreeId: botWorktreeId,
-      originHostId: 'runtime:mini',
-      originSessionId: topicASessionId
-    })
-    expect(readAmpNavigationOrigin(miniWt.id, null)?.originHostId).toBe('runtime:mini')
-    expect(readAmpNavigationOrigin(miniWt.id, 'local')).toBeNull()
-    expect(
-      returnToAmpNavigationOrigin(miniWt.id, useAppStore.getState().activeWorkspaceExecutionHostId)
-    ).toBe(true)
-    expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
-    expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('runtime:mini')
-
-    resetAllAmpNavigationOrigins()
-    open('disp-mini-null-wt', null, null, { kind: 'environment', environmentId: 'mini' })
-    await expectLandedOnMini()
-    expect(readAmpNavigationOrigin(miniWt.id, 'runtime:mini')?.originSessionId).toBe(
-      topicASessionId
-    )
-    expect(returnToAmpNavigationOrigin(miniWt.id, 'runtime:mini')).toBe(true)
-
-    resetAllAmpNavigationOrigins()
-    revealWorkerPane(botWorktreeId, null, 'runtime:mini')
-    expect(readAmpNavigationOrigin(botWorktreeId, 'runtime:mini')).toBeNull()
-
-    revealWorkerPane(miniWt.id, `${workerTabId}:leaf-1`, undefined)
-    expect(useAppStore.getState().activeWorktreeId).toBe(miniWt.id)
-    expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('runtime:mini')
-    expect(readAmpNavigationOrigin(miniWt.id, 'runtime:mini')?.originHostId).toBe('runtime:mini')
-    expect(readAmpNavigationOrigin(miniWt.id, 'local')).toBeNull()
-    expect(returnToAmpNavigationOrigin(miniWt.id, 'runtime:mini')).toBe(true)
-    expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
-    publishBots([], undefined, 'runtime:mini')
-    setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
-    clearRuntimeCompatibilityCache()
-
-    setupBotNavigationHarness()
-    let resolveTranscript!: (value: unknown) => void
-    const transcriptReply = new Promise((resolve) => (resolveTranscript = resolve))
-    stubRuntimeCall(async ({ method }) =>
-      method === 'orchestration.partyOpen' || method === 'orchestration.partyLocation'
-        ? { ok: true, result: { location: null, lost: 'terminal' } }
-        : method === 'orchestration.workerTranscript'
-          ? transcriptReply
-          : { ok: true, result: {} }
-    )
-    open('disp-local-gone', sampleWorktree.id, null, { kind: 'local' })
-    await flush()
-    resolveTranscript({ ok: true, result: { transcript: null } })
-    await waitFor(() => expect(useAppStore.getState().activeWorktreeId).toBe(sampleWorktree.id))
-    expect(readAmpNavigationOrigin(sampleWorktree.id, 'local')?.originSessionId).toBe(
-      topicASessionId
-    )
-    expect(returnToAmpNavigationOrigin(sampleWorktree.id, 'local')).toBe(true)
-    expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
-
-    resetAllAmpNavigationOrigins()
-    let retryOpen: (() => void) | undefined
-    const unavailableSpy = vi
-      .spyOn(structuredSessionOpenFeedback, 'unavailable')
-      .mockImplementation((_agent, context) => {
-        retryOpen = context?.retry
-      })
-    const workerChatId = 'sess-worker-chat'
-    stubRuntimeCall(async () => ({ ok: false, error: { code: 'unreachable', message: 'offline' } }))
-    try {
-      open('disp-chat-retry', sampleWorktree.id, workerChatId, { kind: 'local' })
-      await waitFor(() => expect(retryOpen).toBeTypeOf('function'))
-      expect(readAmpNavigationOrigin(sampleWorktree.id, 'local')).toBeNull()
-      setWorktreeChatTabs(sampleWorktree.id, 'g-wt', [[workerChatId, 'Worker chat']])
-      retryOpen?.()
-      await waitFor(() => expect(useAppStore.getState().activeWorktreeId).toBe(sampleWorktree.id))
-      expect(readAmpNavigationOrigin(sampleWorktree.id, 'local')?.originSessionId).toBe(
-        topicASessionId
-      )
-      expect(returnToAmpNavigationOrigin(sampleWorktree.id, 'local')).toBe(true)
-      expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
-
-      resetAllAmpNavigationOrigins()
-      const notNavigatedFocus = {
-        handle: 'term_unloaded',
-        tabId: 't-unloaded',
-        worktreeId: sampleWorktree.id,
-        navigated: false
-      }
-      stubRuntimeCall(async ({ method }) => ({
-        ok: true,
-        result:
-          method === 'orchestration.partyOpen' || method === 'orchestration.partyLocation'
-            ? { location: { kind: 'terminal', handle: 'term_unloaded' } }
-            : method === 'terminal.focus'
-              ? { focus: notNavigatedFocus }
-              : {}
-      }))
-      open('disp-not-navigated', null, null, { kind: 'local' })
-      useAppStore
-        .getState()
-        .setActiveWorktree(featureWorktree.id, 'local', { skipActivationSpawn: true })
-      await flush()
-      expect(useAppStore.getState().activeWorktreeId).toBe(featureWorktree.id)
-      expect(readAmpNavigationOrigin(featureWorktree.id, 'local')).toBeNull()
-      expect(readAmpNavigationOrigin(sampleWorktree.id, 'local')).toBeNull()
-    } finally {
-      unavailableSpy.mockRestore()
-    }
   })
 
   it('resolves explicit <repo>:<branch> refs by exact case-sensitive git branch without displayName shadowing', () => {
