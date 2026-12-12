@@ -97,16 +97,12 @@ const sampleWorktree = makeMainWt(sampleRepo, { branch: 'main' })
 const makePersonKey = (accountId: string) =>
   personWorkspaceKey({ folderWorkspaceId: bot.folderWorkspaceId, botId: bot.id, accountId })
 
-const featureWorktree = makeWorktree({
-  id: 'repo-scroll-lab::/Users/test/orca/workspaces/scroll-video-lab/feat-polish',
-  repoId: sampleRepo.id,
-  path: '/Users/test/orca/workspaces/scroll-video-lab/feat-polish',
-  branch: 'refs/heads/feat/polish',
-  isMainWorktree: false,
-  displayName: 'feat-polish'
-})
+const featureWorktree = makeMainWt(
+  { id: sampleRepo.id, path: '/Users/test/orca/workspaces/scroll-video-lab/feat-polish' },
+  { branch: 'refs/heads/feat/polish', isMainWorktree: false, displayName: 'feat-polish' }
+)
 
-const sideTopicChat: BotChatTreeChat = {
+const makeTopicChat = (overrides: Partial<BotChatTreeChat> = {}): BotChatTreeChat => ({
   chatId: topicBSessionId,
   title: '协议重构讨论',
   origin: 'side',
@@ -118,13 +114,10 @@ const sideTopicChat: BotChatTreeChat = {
   runningTotal: 0,
   finished: [],
   finishedTotal: 0,
-  failedTotal: 0
-}
-
-const makeTopicChat = (overrides: Partial<BotChatTreeChat>): BotChatTreeChat => ({
-  ...sideTopicChat,
+  failedTotal: 0,
   ...overrides
 })
+const sideTopicChat = makeTopicChat()
 
 function makeChatTab(
   id: string,
@@ -186,13 +179,11 @@ function stubRuntimeCall(
 
 function setupBotNavigationHarness(): void {
   const existingApi: unknown = Reflect.get(window, 'api')
-  const apiHost: Record<string, unknown> =
-    typeof existingApi === 'object' && existingApi !== null ? { ...existingApi } : {}
-  Reflect.set(window, 'api', apiHost)
-  Reflect.set(window.api, 'ui', { set: async () => {} })
-  Reflect.set(window.api, 'gh', { enqueuePRRefresh: async () => {} })
-  Reflect.set(window.api, 'runtime', {
-    subscribe: subscribeThroughCall
+  Reflect.set(window, 'api', {
+    ...(typeof existingApi === 'object' && existingApi !== null ? existingApi : {}),
+    ui: { set: async () => {} },
+    gh: { enqueuePRRefresh: async () => {} },
+    runtime: { subscribe: subscribeThroughCall }
   })
   stubBots([bot], undefined, {
     results: {
@@ -204,7 +195,6 @@ function setupBotNavigationHarness(): void {
     structuredAgentSessionDraftScopeKey(topicASessionId),
     '待补充的验收备注草稿'
   )
-
   useAppStore.setState({
     activeView: 'terminal',
     activeWorktreeId: botWorktreeId,
@@ -402,9 +392,9 @@ describe('AMP Studio navigation origin and identity invariants', () => {
       prompt: null
     })
     const first = render(<PaginatedProbe />)
-    await waitFor(() => {
+    await waitFor(() =>
       expect(first.container.querySelector('[data-landed-rail="row-1"]')).toBeTruthy()
-    })
+    )
     expect(holdHistory).toHaveBeenCalled()
     expect(releaseHistory).not.toHaveBeenCalled()
     expect(scrollToBottom).not.toHaveBeenCalled()
@@ -417,17 +407,15 @@ describe('AMP Studio navigation origin and identity invariants', () => {
       prompt: null
     })
     const second = render(<PaginatedProbe />)
-    await waitFor(() => {
+    await waitFor(() =>
       expect(second.container.querySelector('[data-landed-rail="row-1"]')).toBeTruthy()
-    })
+    )
     expect(scrollToBottom).not.toHaveBeenCalled()
     second.unmount()
 
     targetBotLinkItem(topicASessionId, 'missing-default')
     render(<PaginatedProbe />)
-    await waitFor(() => {
-      expect(scrollToBottom).toHaveBeenCalledTimes(1)
-    })
+    await waitFor(() => expect(scrollToBottom).toHaveBeenCalledTimes(1))
     expect(releaseHistory).toHaveBeenCalled()
   })
 
@@ -728,7 +716,7 @@ describe('AMP Studio navigation origin and identity invariants', () => {
 
     const open = (
       dispatchId: string,
-      worktreeId: string,
+      worktreeId: string | null,
       chatSessionId: string | null,
       target: { kind: 'local' } | { kind: 'environment'; environmentId: string }
     ) =>
@@ -761,6 +749,20 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('runtime:mini')
 
     resetAllAmpNavigationOrigins()
+    open('disp-mini-null-wt', null, null, { kind: 'environment', environmentId: 'mini' })
+    await waitFor(() => {
+      expect(useAppStore.getState().activeWorktreeId).toBe(miniWt.id)
+      expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('runtime:mini')
+    })
+    expect(readAmpNavigationOrigin(miniWt.id, 'runtime:mini')?.originSessionId).toBe(
+      topicASessionId
+    )
+    expect(returnToAmpNavigationOrigin(miniWt.id, 'runtime:mini')).toBe(true)
+
+    resetAllAmpNavigationOrigins()
+    revealWorkerPane(botWorktreeId, null, 'runtime:mini')
+    expect(readAmpNavigationOrigin(botWorktreeId, 'runtime:mini')).toBeNull()
+
     revealWorkerPane(miniWt.id, `${workerTabId}:leaf-1`, undefined)
     expect(useAppStore.getState().activeWorktreeId).toBe(miniWt.id)
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('runtime:mini')
@@ -774,9 +776,7 @@ describe('AMP Studio navigation origin and identity invariants', () => {
 
     setupBotNavigationHarness()
     let resolveTranscript!: (value: unknown) => void
-    const transcriptReply = new Promise((resolve) => {
-      resolveTranscript = resolve
-    })
+    const transcriptReply = new Promise((resolve) => (resolveTranscript = resolve))
     stubRuntimeCall(async ({ method }) =>
       method === 'orchestration.partyOpen' || method === 'orchestration.partyLocation'
         ? { ok: true, result: { location: null, lost: 'terminal' } }
@@ -788,9 +788,7 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     await Promise.resolve()
     await Promise.resolve()
     resolveTranscript({ ok: true, result: { transcript: null } })
-    await waitFor(() => {
-      expect(useAppStore.getState().activeWorktreeId).toBe(sampleWorktree.id)
-    })
+    await waitFor(() => expect(useAppStore.getState().activeWorktreeId).toBe(sampleWorktree.id))
     expect(readAmpNavigationOrigin(sampleWorktree.id, 'local')?.originSessionId).toBe(
       topicASessionId
     )
@@ -809,44 +807,43 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     stubRuntimeCall(async () => ({ ok: false, error: { code: 'unreachable', message: 'offline' } }))
     try {
       open('disp-chat-retry', sampleWorktree.id, workerChatId, { kind: 'local' })
-      await waitFor(() => {
-        expect(retryOpen).toBeTypeOf('function')
-      })
+      await waitFor(() => expect(retryOpen).toBeTypeOf('function'))
       expect(readAmpNavigationOrigin(sampleWorktree.id, 'local')).toBeNull()
       setWorktreeChatTabs(sampleWorktree.id, 'g-wt', [
         makeChatTab(workerChatTabId, workerChatId, 'g-wt', sampleWorktree.id, 'Worker chat', 0)
       ])
       retryOpen?.()
-      await waitFor(() => {
-        expect(useAppStore.getState().activeWorktreeId).toBe(sampleWorktree.id)
-      })
+      await waitFor(() => expect(useAppStore.getState().activeWorktreeId).toBe(sampleWorktree.id))
       expect(readAmpNavigationOrigin(sampleWorktree.id, 'local')?.originSessionId).toBe(
         topicASessionId
       )
       expect(returnToAmpNavigationOrigin(sampleWorktree.id, 'local')).toBe(true)
       expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
+
+      resetAllAmpNavigationOrigins()
+      retryOpen = undefined
+      open('disp-failed-superseded', null, null, { kind: 'local' })
+      useAppStore
+        .getState()
+        .setActiveWorktree(featureWorktree.id, 'local', { skipActivationSpawn: true })
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(useAppStore.getState().activeWorktreeId).toBe(featureWorktree.id)
+      expect(readAmpNavigationOrigin(featureWorktree.id, 'local')).toBeNull()
     } finally {
       unavailableSpy.mockRestore()
     }
   })
 
   it('resolves explicit <repo>:<branch> refs by exact case-sensitive git branch without displayName shadowing', () => {
-    const shadowed = makeWorktree({
-      id: 'repo-scroll-lab::/Users/test/orca/workspaces/scroll-video-lab/shadow',
-      repoId: sampleRepo.id,
-      path: '/Users/test/orca/workspaces/scroll-video-lab/shadow',
-      branch: 'refs/heads/feature/release',
-      isMainWorktree: false,
-      displayName: 'release'
-    })
-    const exactRelease = makeWorktree({
-      id: 'repo-scroll-lab::/Users/test/orca/workspaces/scroll-video-lab/release',
-      repoId: sampleRepo.id,
-      path: '/Users/test/orca/workspaces/scroll-video-lab/release',
-      branch: 'refs/heads/release',
-      isMainWorktree: false,
-      displayName: 'wt-release'
-    })
+    const shadowed = makeMainWt(
+      { id: sampleRepo.id, path: '/Users/test/orca/workspaces/scroll-video-lab/shadow' },
+      { branch: 'refs/heads/feature/release', isMainWorktree: false, displayName: 'release' }
+    )
+    const exactRelease = makeMainWt(
+      { id: sampleRepo.id, path: '/Users/test/orca/workspaces/scroll-video-lab/release' },
+      { branch: 'refs/heads/release', isMainWorktree: false, displayName: 'wt-release' }
+    )
 
     expect(findWorktreeByExactBranch([shadowed, exactRelease], 'release')?.id).toBe(exactRelease.id)
     expect(findWorktreeByExactBranch([shadowed, exactRelease], 'Release')).toBeUndefined()

@@ -20,6 +20,11 @@ import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structur
 import { agentMessageSenderUnavailableText } from '@/components/native-chat/messages/agent-senders/native-chat-agent-message-sender-target'
 import type { AgentMessageSenderTarget } from '@/components/native-chat/messages/agent-senders/native-chat-agent-message-sender-target'
 import { activateWorktreeAgentPane } from '@/components/sidebar/workspace-card/activity/use-worktree-agent-activation'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { findTabByChatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -150,16 +155,37 @@ async function openUnheldTerminal(
   })
 }
 
+export type OpenedDispatchOutcome =
+  | { opened: true; worktreeId?: string; targetHostId: ExecutionHostId }
+  | { opened: false }
+
+export async function focusTerminalOutcome(
+  handle: string,
+  environmentId: string | null,
+  feedback: { gone?: () => void; lookupFailure: (failure: LookupFailure) => void }
+): Promise<OpenedDispatchOutcome> {
+  const focused = await focusTerminal(handle, environmentId, feedback)
+  return focused
+    ? {
+        opened: true,
+        targetHostId: environmentId
+          ? toRuntimeExecutionHostId(environmentId)
+          : LOCAL_EXECUTION_HOST_ID
+      }
+    : { opened: false }
+}
+
 export async function focusTerminal(
   handle: string,
   environmentId: string | null,
   feedback: { gone?: () => void; lookupFailure: (failure: LookupFailure) => void }
-): Promise<void> {
+): Promise<boolean> {
   if (focusRendererTerminalHandle(handle, environmentId)) {
-    return
+    return true
   }
   try {
     await focusRuntimeTerminalHandle(handle, environmentId)
+    return true
   } catch (error) {
     if (provesTerminalGone(error)) {
       const gone = feedback.gone ?? showAgentPaneUnavailable
@@ -167,6 +193,7 @@ export async function focusTerminal(
     } else {
       feedback.lookupFailure(isRuntimeCompatBlockError(error) ? 'update' : 'unreachable')
     }
+    return false
   }
 }
 

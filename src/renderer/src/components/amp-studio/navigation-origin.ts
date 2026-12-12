@@ -80,18 +80,16 @@ export function readAmpNavigationOrigin(
   targetWorktreeId: string | null | undefined,
   targetHostId?: string | null
 ): AmpNavigationOrigin | null {
-  if (!targetWorktreeId) {
-    return null
-  }
-  return originsByTargetWorkspace.get(originTargetKey(targetWorktreeId, targetHostId)) ?? null
+  return targetWorktreeId
+    ? (originsByTargetWorkspace.get(originTargetKey(targetWorktreeId, targetHostId)) ?? null)
+    : null
 }
 
 export function clearAmpNavigationOrigin(
   targetWorktreeId: string,
   targetHostId?: string | null
 ): void {
-  const key = originTargetKey(targetWorktreeId, targetHostId)
-  if (originsByTargetWorkspace.delete(key)) {
+  if (originsByTargetWorkspace.delete(originTargetKey(targetWorktreeId, targetHostId))) {
     notifyListeners()
   }
 }
@@ -103,28 +101,14 @@ export function resetAllAmpNavigationOrigins(): void {
   }
 }
 
-export function buildCurrentBotOriginForTargetWorkspace(
-  targetWorktreeId: string | null | undefined,
-  options?: { messageItemId?: string | null; targetHostId?: string | null }
-): AmpNavigationOrigin | null {
-  if (!targetWorktreeId) {
-    return null
-  }
+export function buildCurrentBotOriginSnapshot(options?: {
+  messageItemId?: string | null
+}): AmpNavigationOrigin | null {
   const state = useAppStore.getState()
-  const currentWorkspaceId = state.activeWorktreeId
   const activeHostId = canonicalExecutionHostId(state.activeWorkspaceExecutionHostId)
-  const targetHostId = resolveOriginTargetHostId(targetWorktreeId, options?.targetHostId)
-  if (
-    !currentWorkspaceId ||
-    (currentWorkspaceId === targetWorktreeId &&
-      (activeHostId === null || activeHostId === targetHostId))
-  ) {
-    return null
-  }
-
   const resolved = resolveActiveWorkspaceAgent(
     readBots(),
-    currentWorkspaceId,
+    state.activeWorktreeId,
     state.activeWorkspaceExecutionHostId
   )
   if (!resolved) {
@@ -160,6 +144,20 @@ export function buildCurrentBotOriginForTargetWorkspace(
     topicLabel: isSideTopic && rawLabel ? rawLabel : null,
     recordedAt: Date.now()
   }
+}
+
+export function buildCurrentBotOriginForTargetWorkspace(
+  targetWorktreeId: string | null | undefined,
+  options?: { messageItemId?: string | null; targetHostId?: string | null }
+): AmpNavigationOrigin | null {
+  const origin = targetWorktreeId ? buildCurrentBotOriginSnapshot(options) : null
+  if (!origin || !targetWorktreeId) {
+    return null
+  }
+  const targetHostId = resolveOriginTargetHostId(targetWorktreeId, options?.targetHostId)
+  return origin.originWorktreeId === targetWorktreeId && origin.originHostId === targetHostId
+    ? null
+    : origin
 }
 
 export function recordAmpNavigationOrigin(

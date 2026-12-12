@@ -35,7 +35,7 @@ import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
 import {
-  buildCurrentBotOriginForTargetWorkspace,
+  buildCurrentBotOriginSnapshot,
   recordAmpNavigationOrigin,
   resolveUniqueWorkspaceLogicalHostId,
   type AmpNavigationOrigin
@@ -48,9 +48,7 @@ export function revealWorkerPane(
   hostId?: `runtime:${string}`
 ): void {
   const explicitHostId = canonicalExecutionHostId(hostId) ?? undefined
-  const origin = buildCurrentBotOriginForTargetWorkspace(workspaceId, {
-    targetHostId: explicitHostId
-  })
+  const origin = buildCurrentBotOriginSnapshot()
   const pane = paneKey ? parsePaneKey(paneKey) : null
   const opened = pane
     ? revealTerminalPane({
@@ -114,10 +112,7 @@ function alignOpenedWorkerWorkspaceHostAndOrigin({
   if (!landedWorktreeId) {
     return
   }
-  const matchesTarget = expectedWorktreeId
-    ? landedWorktreeId === expectedWorktreeId
-    : origin !== null && landedWorktreeId !== origin.originWorktreeId
-  if (!matchesTarget) {
+  if (expectedWorktreeId && landedWorktreeId !== expectedWorktreeId) {
     return
   }
   let effectiveHostId =
@@ -125,6 +120,13 @@ function alignOpenedWorkerWorkspaceHostAndOrigin({
     resolveUniqueWorkspaceLogicalHostId(after, landedWorktreeId) ??
     targetHostId ??
     LOCAL_EXECUTION_HOST_ID
+  if (
+    origin &&
+    landedWorktreeId === origin.originWorktreeId &&
+    effectiveHostId === origin.originHostId
+  ) {
+    return
+  }
   if (
     after.activeWorkspaceExecutionHostId === null &&
     effectiveHostId !== LOCAL_EXECUTION_HOST_ID
@@ -171,9 +173,7 @@ function revealWorkspaceOfGoneTerminal(
  *  and with no log to show, the worker's workspace. */
 export function openOrchestrationWorker(worker: OpenableWorker, target: RuntimeClientTarget): void {
   const targetHostId = resolveWorkerTargetHostId(worker, target)
-  const origin = buildCurrentBotOriginForTargetWorkspace(worker.worktreeId, {
-    targetHostId
-  })
+  const origin = buildCurrentBotOriginSnapshot()
   if (worker.chatSessionId && worker.worktreeId) {
     const { chatSessionId, worktreeId } = worker
     const openChat = (): Promise<boolean> =>
@@ -220,12 +220,14 @@ export function openOrchestrationWorker(worker: OpenableWorker, target: RuntimeC
         gone: terminalGone,
         lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, worker.title)
       }
-    }).then(() => {
-      alignOpenedWorkerWorkspaceHostAndOrigin({
-        expectedWorktreeId: worker.worktreeId,
-        targetHostId,
-        origin
-      })
+    }).then((outcome) => {
+      if (outcome.opened) {
+        alignOpenedWorkerWorkspaceHostAndOrigin({
+          expectedWorktreeId: outcome.worktreeId ?? worker.worktreeId,
+          targetHostId: outcome.targetHostId,
+          origin
+        })
+      }
     })
   void openDispatch()
 }
