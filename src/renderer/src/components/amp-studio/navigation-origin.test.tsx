@@ -15,17 +15,21 @@ import {
   useNativeChatNavigation,
   useNativeChatNavigationRequest
 } from '@/components/native-chat/viewport/navigation/use-native-chat-transcript-navigation'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import {
   targetBotLinkItem,
   useBotLinkItemTarget
 } from '@/lib/agent-session/open/bot-link-item-target'
+import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
+import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { resolveWorkspaceAgent } from '../../../../shared/bots/workspace-agent-resolution'
+import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import { toRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   OWNER_VIEW_ACCOUNT,
@@ -61,14 +65,18 @@ const topicATabId = structuredAgentSessionTabId(topicASessionId)
 const topicBSessionId = 'sess-topic-b'
 const topicBTabId = structuredAgentSessionTabId(topicBSessionId)
 
-const sampleRepo: Repo = {
-  id: 'repo-scroll-lab',
-  path: '/Users/test/Developer/scroll-video-lab',
-  displayName: 'scroll-video-lab',
+const makeRepo = (overrides: Partial<Repo> & Pick<Repo, 'id' | 'path' | 'displayName'>): Repo => ({
   badgeColor: '#247a4d',
   addedAt: 1,
-  kind: 'git'
-}
+  kind: 'git',
+  ...overrides
+})
+
+const sampleRepo: Repo = makeRepo({
+  id: 'repo-scroll-lab',
+  path: '/Users/test/Developer/scroll-video-lab',
+  displayName: 'scroll-video-lab'
+})
 
 const sampleWorktree = makeWorktree({
   id: 'repo-scroll-lab::/Users/test/Developer/scroll-video-lab',
@@ -101,6 +109,34 @@ const sideTopicChat: BotChatTreeChat = {
   finished: [],
   finishedTotal: 0,
   failedTotal: 0
+}
+
+const makeTopicChat = (overrides: Partial<BotChatTreeChat>): BotChatTreeChat => ({
+  ...sideTopicChat,
+  ...overrides
+})
+
+function makeChatTab(
+  id: string,
+  entityId: string,
+  groupId: string,
+  worktreeId: string,
+  label: string,
+  sortOrder: number
+) {
+  return {
+    id,
+    entityId,
+    groupId,
+    worktreeId,
+    contentType: 'agent-session' as const,
+    label,
+    customLabel: null,
+    color: null,
+    sortOrder,
+    createdAt: sortOrder + 1,
+    agentSessionAgent: 'claude' as const
+  }
 }
 
 function setupBotNavigationHarness(): void {
@@ -155,32 +191,8 @@ function setupBotNavigationHarness(): void {
     activeGroupIdByWorktree: { [botWorktreeId]: 'g-bot' },
     unifiedTabsByWorktree: {
       [botWorktreeId]: [
-        {
-          id: topicATabId,
-          entityId: topicASessionId,
-          groupId: 'g-bot',
-          worktreeId: botWorktreeId,
-          contentType: 'agent-session',
-          label: '建仓与流水线方案',
-          customLabel: null,
-          color: null,
-          sortOrder: 0,
-          createdAt: 1,
-          agentSessionAgent: 'claude'
-        },
-        {
-          id: topicBTabId,
-          entityId: topicBSessionId,
-          groupId: 'g-bot',
-          worktreeId: botWorktreeId,
-          contentType: 'agent-session',
-          label: '协议重构讨论',
-          customLabel: null,
-          color: null,
-          sortOrder: 1,
-          createdAt: 2,
-          agentSessionAgent: 'claude'
-        }
+        makeChatTab(topicATabId, topicASessionId, 'g-bot', botWorktreeId, '建仓与流水线方案', 0),
+        makeChatTab(topicBTabId, topicBSessionId, 'g-bot', botWorktreeId, '协议重构讨论', 1)
       ]
     }
   })
@@ -278,18 +290,15 @@ describe('AMP Studio navigation origin and identity invariants', () => {
         ...useAppStore.getState().unifiedTabsByWorktree,
         [teammateKey]: [
           {
-            id: teammateSideTab,
-            entityId: teammateSideSession,
-            groupId: 'g-teammate',
-            worktreeId: teammateKey,
-            executionHostId: teammateHost,
-            contentType: 'agent-session',
-            label: 'Teammate topic',
-            customLabel: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1,
-            agentSessionAgent: 'claude'
+            ...makeChatTab(
+              teammateSideTab,
+              teammateSideSession,
+              'g-teammate',
+              teammateKey,
+              'Teammate topic',
+              0
+            ),
+            executionHostId: teammateHost
           }
         ]
       }
@@ -320,29 +329,20 @@ describe('AMP Studio navigation origin and identity invariants', () => {
   })
 
   it('pages all older history and lands on row 1 for AMP top-fallback returns while preserving bottom fallback for default bot links', async () => {
-    const makeSlot = (id: string): NativeChatMessageSlot => {
-      const message: NativeChatMessage = {
-        id,
-        role: 'user',
-        source: 'transcript',
-        timestamp: null,
-        blocks: []
-      }
-      return {
-        kind: 'message',
-        message,
-        turnKey: undefined,
-        activeTurnIsWorking: false,
-        trailingRun: false,
-        receipt: undefined,
-        status: undefined,
-        folded: false,
-        drawsMessage: true,
-        turnFolds: false,
-        turnDiff: undefined,
-        estimatedHeight: 24
-      }
-    }
+    const makeSlot = (id: string): NativeChatMessageSlot => ({
+      kind: 'message',
+      message: { id, role: 'user', source: 'transcript', timestamp: null, blocks: [] },
+      turnKey: undefined,
+      activeTurnIsWorking: false,
+      trailingRun: false,
+      receipt: undefined,
+      status: undefined,
+      folded: false,
+      drawsMessage: true,
+      turnFolds: false,
+      turnDiff: undefined,
+      estimatedHeight: 24
+    })
 
     const initialSlots = [makeSlot('row-201'), makeSlot('row-275')]
     const olderSlots = [makeSlot('row-1'), makeSlot('row-200')]
@@ -424,24 +424,19 @@ describe('AMP Studio navigation origin and identity invariants', () => {
   })
 
   it('preserves remote host identity for same-id twin repos regardless of catalog order', () => {
-    const localTwin: Repo = {
+    const localTwin = makeRepo({
       id: 'api',
       path: '/Users/test/local/api',
       displayName: 'Local API',
-      badgeColor: '#247a4d',
-      addedAt: 1,
-      kind: 'git',
       executionHostId: 'local'
-    }
-    const remoteTwin: Repo = {
+    })
+    const remoteTwin = makeRepo({
       id: 'api',
       path: '/mini/api',
       displayName: 'Mini API',
-      badgeColor: '#2b7cb8',
       addedAt: 2,
-      kind: 'git',
       executionHostId: 'runtime:mini'
-    }
+    })
     const localWt = makeWorktree({
       id: 'api::/Users/test/local/api',
       repoId: 'api',
@@ -516,25 +511,20 @@ describe('AMP Studio navigation origin and identity invariants', () => {
   })
 
   it('activates paired SSH worktrees via logical runtime owner even when sharing id and ssh host with direct SSH, and fails closed on refused activation', () => {
-    const pairedSshRepo: Repo = {
+    const pairedSshRepo = makeRepo({
       id: 'api',
       path: '/srv/api',
       displayName: 'Hub SSH API',
-      badgeColor: '#2b7cb8',
-      addedAt: 1,
-      kind: 'git',
       executionHostId: 'runtime:hub',
       connectionId: 'dev'
-    }
-    const directSshRepo: Repo = {
+    })
+    const directSshRepo = makeRepo({
       id: 'api',
       path: '/srv/api',
       displayName: 'Direct SSH API',
-      badgeColor: '#247a4d',
       addedAt: 2,
-      kind: 'git',
       connectionId: 'dev'
-    }
+    })
     const pairedSshWt = makeWorktree({
       id: 'api::/srv/api',
       repoId: 'api',
@@ -605,24 +595,19 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     clearAmpNavigationOrigin(sharedPathWtId, 'runtime:wsl%3Adev')
     expect(readAmpNavigationOrigin(sharedPathWtId, 'runtime:wsl:dev')).toBeNull()
 
-    const wslTwin: Repo = {
+    const wslTwin = makeRepo({
       id: 'api',
       path: '/work/api',
       displayName: 'Core',
-      badgeColor: '#247a4d',
-      addedAt: 1,
-      kind: 'git',
       executionHostId: 'runtime:wsl%3Adev'
-    }
-    const localTwin: Repo = {
+    })
+    const localTwin = makeRepo({
       id: 'api',
       path: '/work/service-api',
       displayName: 'api',
-      badgeColor: '#2b7cb8',
       addedAt: 2,
-      kind: 'git',
       executionHostId: 'local'
-    }
+    })
     const wslWt = makeWorktree({
       id: 'api::/work/api',
       repoId: 'api',
@@ -658,45 +643,25 @@ describe('AMP Studio navigation origin and identity invariants', () => {
   })
 
   it('scopes inline topics to the active workspace person and drops ambiguous same-owner titles', () => {
-    const automationRun: BotChatTreeChat = {
-      ...sideTopicChat,
+    const automationRun = makeTopicChat({
       chatId: 'auto-run-1',
       title: 'Nightly build',
       origin: 'automation',
       run: { automationId: 'a1', runId: 'r1' }
-    }
-    const otherPersonHome: BotChatTreeChat = {
-      ...sideTopicChat,
+    })
+    const otherPersonHome = makeTopicChat({
       chatId: 'owner-home',
       title: 'Lin’s Home',
-      origin: 'side',
       homeOf: 'Lin'
-    }
-    const aliceRelease: BotChatTreeChat = {
-      ...sideTopicChat,
+    })
+    const aliceRelease = makeTopicChat({
       chatId: 'alice-release',
       title: 'Release',
-      origin: 'side',
       person: { accountId: 'acct-alice', name: 'Alice' }
-    }
-    const ownerRelease: BotChatTreeChat = {
-      ...sideTopicChat,
-      chatId: 'owner-release',
-      title: 'Release',
-      origin: 'side'
-    }
-    const ownerDup1: BotChatTreeChat = {
-      ...sideTopicChat,
-      chatId: 'owner-dup-1',
-      title: 'Triage',
-      origin: 'side'
-    }
-    const ownerDup2: BotChatTreeChat = {
-      ...sideTopicChat,
-      chatId: 'owner-dup-2',
-      title: 'triage',
-      origin: 'side'
-    }
+    })
+    const ownerRelease = makeTopicChat({ chatId: 'owner-release', title: 'Release' })
+    const ownerDup1 = makeTopicChat({ chatId: 'owner-dup-1', title: 'Triage' })
+    const ownerDup2 = makeTopicChat({ chatId: 'owner-dup-2', title: 'triage' })
 
     const chats = [automationRun, otherPersonHome, aliceRelease, ownerRelease, ownerDup1, ownerDup2]
     expect(buildTopicLookup([automationRun, otherPersonHome]).size).toBe(0)
@@ -732,6 +697,124 @@ describe('AMP Studio navigation origin and identity invariants', () => {
     expect(activeTopicOwnerAccountId(resolveWorkspaceAgent([aliceBotCopy], ownerViewKey))).toBe(
       OWNER_VIEW_ACCOUNT
     )
+  })
+
+  it('keeps paired-host worker terminal open and return aligned across active host and null-host terminal reveal', async () => {
+    clearRuntimeCompatibilityCache()
+    setupBotNavigationHarness()
+    setBotHostListing({
+      hosts: [
+        { hostId: 'local', state: 'live' },
+        { hostId: 'runtime:mini', state: 'live' }
+      ],
+      updateNeeded: []
+    })
+    publishBots([], undefined, 'local')
+    publishBots([bot], undefined, 'runtime:mini')
+    const miniRepo = makeRepo({
+      id: 'api',
+      path: '/mini/api',
+      displayName: 'Mini API',
+      executionHostId: 'runtime:mini'
+    })
+    const miniWt = makeWorktree({
+      id: 'api::/mini/api',
+      repoId: 'api',
+      path: '/mini/api',
+      branch: 'refs/heads/main',
+      isMainWorktree: true,
+      displayName: 'main',
+      hostId: 'runtime:mini',
+      runtimeOwnerEnvironmentId: 'mini'
+    })
+    const workerTabId = 'tab-mini-worker'
+    const remotePtyId = toRemoteRuntimePtyId('term_worker_1', 'mini')
+    Reflect.set(window.api, 'runtimeEnvironments', {
+      call: async ({ method }: { method: string }) => ({
+        ok: true,
+        result:
+          method === 'status.get'
+            ? {
+                runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
+                minCompatibleRuntimeClientVersion: 1,
+                capabilities: []
+              }
+            : method === 'orchestration.partyOpen' || method === 'orchestration.partyLocation'
+              ? { location: { kind: 'terminal', handle: 'term_worker_1' } }
+              : {}
+      })
+    })
+
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeWorktreeId: botWorktreeId,
+      activeWorkspaceKey: botWorktreeId,
+      activeWorkspaceExecutionHostId: 'runtime:mini',
+      repos: [miniRepo],
+      worktreesByRepo: { api: [miniWt] },
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: bot.folderWorkspaceId,
+          projectGroupId: 'bots',
+          name: bot.name,
+          folderPath: `/mini/.orca/bots/${bot.folder}`,
+          executionHostId: 'runtime:mini'
+        })
+      ],
+      tabsByWorktree: {
+        [miniWt.id]: [
+          {
+            id: workerTabId,
+            ptyId: remotePtyId,
+            worktreeId: miniWt.id,
+            title: 'Worker',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+      },
+      ptyIdsByTabId: { [workerTabId]: [remotePtyId] },
+      terminalLayoutsByTabId: {}
+    })
+
+    openOrchestrationWorker(
+      {
+        dispatchId: 'disp-mini-1',
+        title: 'Mini worker',
+        worktreeId: miniWt.id,
+        chatSessionId: null,
+        host: 'local'
+      },
+      { kind: 'environment', environmentId: 'mini' }
+    )
+
+    await waitFor(() => {
+      expect(useAppStore.getState().activeWorktreeId).toBe(miniWt.id)
+      expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('runtime:mini')
+    })
+
+    expect(
+      readAmpNavigationOrigin(miniWt.id, useAppStore.getState().activeWorkspaceExecutionHostId)
+    ).toMatchObject({
+      botId: bot.id,
+      originWorktreeId: botWorktreeId,
+      originHostId: 'runtime:mini',
+      originSessionId: topicASessionId
+    })
+    // Even if a terminal reveal left activeWorkspaceExecutionHostId null, unique catalog ownership still resolves runtime:mini.
+    expect(readAmpNavigationOrigin(miniWt.id, null)?.originHostId).toBe('runtime:mini')
+    expect(readAmpNavigationOrigin(miniWt.id, 'local')).toBeNull()
+
+    expect(
+      returnToAmpNavigationOrigin(miniWt.id, useAppStore.getState().activeWorkspaceExecutionHostId)
+    ).toBe(true)
+    expect(useAppStore.getState().activeWorktreeId).toBe(botWorktreeId)
+    expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('runtime:mini')
+    publishBots([], undefined, 'runtime:mini')
+    setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
+    clearRuntimeCompatibilityCache()
   })
 
   it('resolves explicit <repo>:<branch> refs by exact case-sensitive git branch without displayName shadowing', () => {
